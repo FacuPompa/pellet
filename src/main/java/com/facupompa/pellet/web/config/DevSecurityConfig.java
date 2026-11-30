@@ -25,12 +25,14 @@ public class DevSecurityConfig {
         JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtUtils, userDetailsService);
         http.authorizeHttpRequests(authorization -> authorization
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/products").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/products", "/api/products/**").hasAnyRole("ADMIN", "OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/payments/*/cancel").hasRole("ADMIN")
                         .requestMatchers("/api/customers", "/api/customers/**", "/api/debts", "/api/debts/**", "/api/payments", "/api/payments/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 .anyRequest().denyAll()
         )
-                .csrf(csrfConfig -> csrfConfig.ignoringRequestMatchers("/api/customers", "/api/customers/**", "/api/debts", "/api/debts/**", "/api/payments", "/api/payments/**", "/api/auth/login"))
+                .csrf(csrfConfig -> csrfConfig.ignoringRequestMatchers("/api/customers", "/api/customers/**", "/api/debts", "/api/debts/**", "/api/payments", "/api/payments/**", "/api/auth/login", "/api/products"))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

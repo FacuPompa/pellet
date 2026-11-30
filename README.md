@@ -3,12 +3,18 @@
 Backend de gestión para pequeñas distribuidoras y forrajerías, en evolución
 hacia productos, existencias y ventas. Actualmente permite registrar clientes,
 deudas y cobros en pesos argentinos, consultar saldos y conservar su historial.
-El catálogo, el inventario y las ventas todavía no están implementados.
+Incluye alta y consulta del catálogo de productos. La edición, los movimientos
+de existencias y las ventas todavía no están implementados.
 
 La aplicación registra pagos que ya ocurrieron; no mueve dinero ni integra
 pasarelas de pago o facturación fiscal.
 
 ## Funcionalidades actuales
+
+- Alta de productos con código único normalizado, nombre y precio en ARS.
+- Consulta de producto por ID y catálogo paginado por código e identificador.
+- Productos creados activos y con stock cero, fecha y usuario del alta.
+- Alta de productos reservada a ADMIN; consulta para ADMIN y OPERATOR.
 
 - Registro de clientes y consulta por identificador.
 - Registro de deudas asociadas a un cliente y consulta de sus deudas.
@@ -75,6 +81,9 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 | Método | Ruta | Operación |
 | --- | --- | --- |
 | POST | /api/auth/login | Autenticar y obtener JWT en header Authorization |
+| POST | /api/products | Registrar producto (ADMIN) |
+| GET | /api/products/{productId} | Consultar producto |
+| GET | /api/products?page=0&size=20 | Consultar catálogo paginado |
 | POST | /api/customers | Registrar cliente |
 | GET | /api/customers/{customerId} | Consultar cliente |
 | GET | /api/customers/{customerId}/balance | Consultar saldo total del cliente |
@@ -101,6 +110,22 @@ Una página fuera del rango devuelve 200 con contenido vacío y conserva los
 totales. Parámetros numéricos fuera de los límites devuelven 400 con código
 `invalid-pagination`; parámetros no numéricos también reciben 400. Un cliente
 inexistente sigue recibiendo 404.
+
+### Catálogo de productos
+
+El alta recibe `code`, `name` y `price`. El código se normaliza quitando espacios
+exteriores y convirtiendo a mayúsculas; no puede repetirse. Nombre y código son
+obligatorios, con máximos de 255 y 50 caracteres; el precio es positivo y admite
+hasta dos decimales. El código normalizado también debe caber en 50 caracteres.
+
+La respuesta incluye `id`, `code`, `name`, `price`, `active`, `stockQuantity`,
+`createdAt` y `createdBy`. Estado, stock, fecha y autor se asignan en el servidor.
+La consulta paginada devuelve `content`, `page`, `size`, `totalElements`,
+`totalPages` y `last`; usa página0/tamaño20 por defecto y tamaño entre1 y100.
+
+Producto inexistente recibe404 con código `product-not-found`; código duplicado
+recibe409 con `product-code-already-exists`. No hay edición, borrado ni cambios
+de stock habilitados todavía. La migración V7 crea products, sin datos de ejemplo.
 
 ## Acceso local
 
@@ -130,12 +155,19 @@ HTTPS. La renovación de tokens no está implementada.
 Los autores se conservan como usernames históricos. Los cobros anteriores a V6
 pueden tener autor desconocido (null); no se les atribuye un usuario retroactivamente.
 
+## Colección de Postman
+
+En [docs/postman](docs/postman/README.md) se incluyen la colección de los endpoints
+actuales y un entorno de ejemplo sin credenciales. La guía explica importación,
+login, captura de tokens/IDs y recorrido con datos sintéticos. Ejecutarlo crea
+registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
+
 ## Verificación y CI
 
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene veintidós pruebas:
+La batería actual contiene treinta y cinco pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -153,6 +185,15 @@ La batería actual contiene veintidós pruebas:
   límites de parámetros. Incluyen contrato MVC de parámetros predeterminados,
   respuesta paginada y errores 400/404 mediante MockMvc sin cadena de seguridad.
 
+- Nueve pruebas del catálogo con PostgreSQL y MockMvc usando la cadena real de
+  seguridad/JWT: alta, normalización, persistencia, duplicados, consultas,
+  paginación, validaciones y permisos. No simulan dos altas simultáneas.
+- Dos pruebas unitarias del servicio: normalización/guardado y rechazo previo
+  de código existente.
+- Dos pruebas MVC del handler: la restricción única del código responde409,
+  incluso envuelta en otras causas; otro fallo de integridad responde500 con
+  mensaje genérico y sin detalles internos.
+
 Las pruebas de integración crean sus propios datos y revierten sus transacciones
 al terminar. No comprueban concurrencia ni representan cobertura completa de la API.
 Los contratos HTTP y las validaciones de entrada también se comprobaron manualmente
@@ -168,7 +209,7 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 
 ## Próximos pasos y límites actuales
 
-- Implementar catálogo de productos y movimientos básicos de existencias.
+- Incorporar edición/desactivación de productos y movimientos básicos de existencias.
 - Incorporar ventas y su integración con la cuenta corriente de mayoristas.
 - Ampliar las pruebas automatizadas de las reglas de negocio.
 - Trabajar idempotencia y conflictos entre operaciones simultáneas.
