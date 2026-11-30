@@ -1,6 +1,8 @@
 package com.facupompa.pellet.web.exception;
 
 import com.facupompa.pellet.domain.exception.*;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -57,5 +59,33 @@ public class RestExceptionHandler {
         ApiError error = new ApiError("invalid-pagination", exception.getMessage());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+    }
+    @ExceptionHandler(ProductNotFoundException.class)
+    ResponseEntity<ApiError> handleProductNotFound(ProductNotFoundException exception) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError("product-not-found", exception.getMessage()));
+    }
+
+    @ExceptionHandler(ProductCodeAlreadyExistsException.class)
+    ResponseEntity<ApiError> handleProductCodeAlreadyExists(ProductCodeAlreadyExistsException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError("product-code-already-exists", exception.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidProductCodeException.class)
+    ResponseEntity<ApiError> handleInvalidProductCode(InvalidProductCodeException exception) {
+        return ResponseEntity.badRequest().body(new ApiError("invalid-product-code", exception.getMessage()));
+    }
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "uq_products_code".equals(violation.getConstraintName())) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(new ApiError("product-code-already-exists", "Ya existe un producto con ese código"));
+            }
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ApiError("data-integrity-error", "No se pudo guardar la información"));
     }
 }
