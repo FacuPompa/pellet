@@ -1,0 +1,1983 @@
+{
+  "info": {
+    "name": "Pellet API",
+    "description": "Colección del alcance implementado: autenticación, clientes, deudas, cobros y catálogo. Importar también el entorno de ejemplo y seguir docs/postman/README.md. El recorrido crea datos sintéticos y anula su cobro; no borra registros. No contiene credenciales ni tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "639580ad-f5b9-43f9-84a1-43c5a86fa4aa"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Autenticación",
+      "description": "Completar las credenciales solo en el entorno local. Login captura el token del header, sin guardarlo en la colección.",
+      "item": [
+        {
+          "name": "Login ADMIN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminUsername\", \"adminPassword\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "pm.environment.unset(\"adminToken\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "    const header = pm.response.headers.get(\"Authorization\");",
+                  "    pm.test(\"JWT en Authorization\", function () { pm.expect(header).to.match(/^Bearer \\S+/); });",
+                  "    if (header && header.startsWith(\"Bearer \")) pm.environment.set(\"adminToken\", header.substring(7).trim());",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login OPERATOR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{operatorUsername}}\",\n  \"password\": \"{{operatorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorUsername\", \"operatorPassword\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "pm.environment.unset(\"operatorToken\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "    const header = pm.response.headers.get(\"Authorization\");",
+                  "    pm.test(\"JWT en Authorization\", function () { pm.expect(header).to.match(/^Bearer \\S+/); });",
+                  "    if (header && header.startsWith(\"Bearer \")) pm.environment.set(\"operatorToken\", header.substring(7).trim());",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login inválido - 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Resultado esperado: 401. ",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"credencial-deliberadamente-invalida\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"invalid-credentials\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login incompleto - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "Resultado esperado: 400. ",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"\",\n  \"password\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Clientes",
+      "description": "",
+      "item": [
+        {
+          "name": "Crear cliente de prueba - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "description": "Resultado esperado: 201. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente de prueba Postman Pellet\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"customerId\");",
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"customerId\", String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar cliente - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/customers/{{customerId}}",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Saldo de cliente - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/customers/{{customerId}}/balance",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nombre vacío - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/customers",
+            "description": "Resultado esperado: 400. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \" \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cliente inexistente - 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/customers/{{missingId}}",
+            "description": "Resultado esperado: 404. "
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"customer-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Deudas",
+      "description": "La deuda de ejemplo omite dueDate para usar el mes automático. Para probar fecha explícita agregar dueDate con formato YYYY-MM-DD.",
+      "item": [
+        {
+          "name": "Registrar deuda - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/debts",
+            "description": "Resultado esperado: 201. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"description\": \"Deuda sintética Postman Pellet\",\n  \"originalAmount\": 10000.25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"debtId\");",
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"debtId\", String(pm.response.json().id)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deudas del cliente paginadas - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/debts/customer/{{customerId}}?page=0&size=20",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Página con contenido\", function () {",
+                  "    const page = pm.response.json(); pm.expect(page.content).to.be.an(\"array\"); pm.expect(page.page).to.eql(0); pm.expect(page.size).to.eql(20);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Saldo de deuda - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/debts/{{debtId}}/balance",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Importe cero - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/debts",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"description\": \"Deuda sintética Postman Pellet\",\n  \"originalAmount\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Importe con tres decimales - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/debts",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{customerId}},\n  \"description\": \"Deuda sintética Postman Pellet\",\n  \"originalAmount\": 10.001\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cliente inexistente - 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/debts",
+            "description": "Resultado esperado: 404. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": {{missingId}},\n  \"description\": \"Deuda sintética Postman Pellet\",\n  \"originalAmount\": 10000.25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"customer-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Página inválida - 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/debts/customer/{{customerId}}?page=-1&size=20",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"invalid-pagination\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tamaño inválido - 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/debts/customer/{{customerId}}?size=101",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"customerId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"invalid-pagination\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deuda inexistente - 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/debts/{{missingId}}/balance",
+            "description": "Resultado esperado: 404. "
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"debt-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Cobros e historial",
+      "description": "Ejecutar en orden con una deuda recién creada. El flujo registra y luego anula un cobro real en la base de prueba. Medios disponibles CASH, BANK_TRANSFER y CARD.",
+      "item": [
+        {
+          "name": "Registrar cobro como operador - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "Resultado esperado: 201. Ejecutar antes las altas que completan las variables requeridas.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{debtId}}, \"amount\": 1000.00, \"paymentMethod\": \"CASH\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"paymentId\");",
+                  "const required = [\"operatorToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"paymentId\", String(pm.response.json().id)); }",
+                  "if (pm.response.code === 201) pm.test(\"Autor del cobro\", function () { pm.expect(pm.response.json().registeredBy).to.eql(pm.environment.get(\"operatorUsername\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sobrepago - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "Resultado esperado: 409. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{debtId}}, \"amount\": 20000.00, \"paymentMethod\": \"CASH\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"payment-exceeds-balance\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Importe cero - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{debtId}}, \"amount\": 0, \"paymentMethod\": \"CASH\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Medio inválido - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{debtId}}, \"amount\": 1000.00, \"paymentMethod\": \"INVALID\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deuda inexistente - 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "Resultado esperado: 404. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{missingId}}, \"amount\": 1000.00, \"paymentMethod\": \"CASH\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"debt-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial antes de anular - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/payments/debt/{{debtId}}/history",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Operador no puede anular - 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/cancel",
+            "description": "Resultado esperado: 403. Ejecutar antes las altas que completan las variables requeridas.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Intento sin permiso\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Motivo vacío - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/cancel",
+            "description": "Resultado esperado: 400. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \" \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Anular como admin - 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/cancel",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Corrección de prueba Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Autor de anulación\", function () { pm.expect(pm.response.json().cancelledBy).to.eql(pm.environment.get(\"adminUsername\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Repetir anulación - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/cancel",
+            "description": "Resultado esperado: 409. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"No debe sobrescribir el motivo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"payment-already-cancelled\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial conserva cobro anulado - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/payments/debt/{{debtId}}/history",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Cobro y autores conservados\", function () {",
+                  "    const payment = pm.response.json().find(p => String(p.id) === pm.environment.get(\"paymentId\"));",
+                  "    pm.expect(payment).to.exist;",
+                  "    pm.expect(payment.registeredBy).to.eql(pm.environment.get(\"operatorUsername\"));",
+                  "    pm.expect(payment.cancelledBy).to.eql(pm.environment.get(\"adminUsername\"));",
+                  "    pm.expect(payment.cancellationReason).to.eql(\"Corrección de prueba Postman\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Saldo recuperado - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/debts/{{debtId}}/balance",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"debtId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Saldo tras anulación\", function () { pm.expect(pm.response.json().remainingBalance).to.eql(10000.25); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cobro inexistente - 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/{{missingId}}/cancel",
+            "description": "Resultado esperado: 404. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Prueba de inexistencia\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"payment-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Historial de deuda inexistente - 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/payments/debt/{{missingId}}/history",
+            "description": "Resultado esperado: 404. "
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"debt-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Productos",
+      "description": "Solo alta y consulta implementadas. No hay edición, borrado ni movimientos de stock. Cada alta usa un código nuevo para poder repetir el recorrido.",
+      "item": [
+        {
+          "name": "Crear producto como admin - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 201. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Alimento de prueba Postman\",\n  \"price\": 12500.25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"productId\");",
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "pm.environment.set(\"productCode\", \"PM-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) { pm.environment.set(\"productId\", String(pm.response.json().id)); }",
+                  "if (pm.response.code === 201) pm.test(\"Producto activo sin existencias\", function () {",
+                  "    const p = pm.response.json(); pm.expect(p.active).to.eql(true); pm.expect(p.stockQuantity).to.eql(0); pm.expect(p.createdBy).to.eql(pm.environment.get(\"adminUsername\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar producto - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{productId}}",
+            "description": "Resultado esperado: 200. Ejecutar antes las altas que completan las variables requeridas.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"productId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Catálogo paginado - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?page=0&size=20",
+            "description": "Resultado esperado: 200. ",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Página de productos\", function () { pm.expect(pm.response.json().content).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Código duplicado - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 409. Ejecutar antes las altas que completan las variables requeridas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Alimento de prueba Postman\",\n  \"price\": 12500.25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"productCode\", \"productId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"product-code-already-exists\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Precio cero - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 400. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Alimento de prueba Postman\",\n  \"price\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Precio negativo - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 400. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Alimento de prueba Postman\",\n  \"price\": -1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Precio con tres decimales - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 400. ",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Alimento de prueba Postman\",\n  \"price\": 1.001\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Producto inexistente - 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{missingId}}",
+            "description": "Resultado esperado: 404. "
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"product-not-found\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tamaño inválido - 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products?size=101",
+            "description": "Resultado esperado: 400. "
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) { pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"invalid-pagination\"); }); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Operador no puede crear - 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 403. ",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{productCode}}\",\n  \"name\": \"Alimento de prueba Postman\",\n  \"price\": 12500.25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sin token - 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 401. ",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token inválido - 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer token-deliberadamente-invalido"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Resultado esperado: 401. ",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

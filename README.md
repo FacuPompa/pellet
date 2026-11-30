@@ -155,6 +155,13 @@ HTTPS. La renovación de tokens no está implementada.
 Los autores se conservan como usernames históricos. Los cobros anteriores a V6
 pueden tener autor desconocido (null); no se les atribuye un usuario retroactivamente.
 
+## Colección de Postman
+
+En [docs/postman](docs/postman/README.md) se incluyen la colección de los endpoints
+actuales y un entorno de ejemplo sin credenciales. La guía explica importación,
+login, captura de tokens/IDs y recorrido con datos sintéticos. Ejecutarlo crea
+registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
+
 ## Verificación y CI
 
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
