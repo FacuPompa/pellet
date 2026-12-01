@@ -47,4 +47,10 @@ public class ProductEntity {
         this.createdAt = createdAt;
         this.createdBy = createdBy;
     }
+
+    public void updateDetails(String name, BigDecimal price, boolean active) {
+        this.name = name;
+        this.price = price;
+        this.active = active;
+    }
 }

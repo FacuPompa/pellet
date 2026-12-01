@@ -35,4 +35,11 @@ public class ProductController {
                                                     @RequestParam(defaultValue = "20") int size) {
         return ResponseEntity.ok(productService.findProducts(page, size));
     }
+
+    @PutMapping("/{productId}")
+    ResponseEntity<ProductResponse> updateProduct(@PathVariable Long productId, @Valid @RequestBody UpdateProductRequest request) {
+        ProductResponse product = productService.updateProduct(productId, request);
+
+        return ResponseEntity.ok(product);
+    }
 }

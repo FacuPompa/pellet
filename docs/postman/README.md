@@ -1,8 +1,8 @@
 # Pellet API — Postman
 
 Colección del alcance actual: autenticación, clientes, deudas, cobros/anulaciones
-con historial y autoría, y alta/consulta del catálogo. No incluye funcionalidades
-pendientes de edición de productos, movimientos de stock o ventas.
+con historial y autoría, y alta/consulta/edición/desactivación del catálogo. No incluye funcionalidades
+pendientes de movimientos de stock o ventas.
 
 ## Importar y preparar
 
@@ -38,7 +38,9 @@ una iteración y ejecución secuencial, sin datos externos:
    validaciones; verificar403 al anular como operador; anular como ADMIN;
    repetir anulación409; consultar historial y saldo recuperado10000.25.
 5. **Productos:** crear producto con código nuevo, consultar, paginar y probar
-   duplicado, precios inválidos, permisos y falta/token inválido.
+   duplicado, precios inválidos, permisos y falta/token inválido. Al final se
+   edita, desactiva y reactiva el producto creado; se comprueba que no se altera
+   su código y se prueban validaciones/permisos de PUT.
 
 Las peticiones incluyen tests del estado HTTP y, cuando corresponde, del código
 ApiError, metadatos o autoría. Los resultados aparecen en Test Results.

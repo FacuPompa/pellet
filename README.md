@@ -3,8 +3,8 @@
 Backend de gestión para pequeñas distribuidoras y forrajerías, en evolución
 hacia productos, existencias y ventas. Actualmente permite registrar clientes,
 deudas y cobros en pesos argentinos, consultar saldos y conservar su historial.
-Incluye alta y consulta del catálogo de productos. La edición, los movimientos
-de existencias y las ventas todavía no están implementados.
+Incluye alta, consulta y edición/desactivación del catálogo de productos.
+Los movimientos de existencias y las ventas todavía no están implementados.
 
 La aplicación registra pagos que ya ocurrieron; no mueve dinero ni integra
 pasarelas de pago o facturación fiscal.
@@ -14,7 +14,8 @@ pasarelas de pago o facturación fiscal.
 - Alta de productos con código único normalizado, nombre y precio en ARS.
 - Consulta de producto por ID y catálogo paginado por código e identificador.
 - Productos creados activos y con stock cero, fecha y usuario del alta.
-- Alta de productos reservada a ADMIN; consulta para ADMIN y OPERATOR.
+- Alta y edición/desactivación/reactivación de productos reservadas a ADMIN;
+  consulta para ADMIN y OPERATOR. Código, stock y datos de creación se conservan.
 
 - Registro de clientes y consulta por identificador.
 - Registro de deudas asociadas a un cliente y consulta de sus deudas.
@@ -83,6 +84,7 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 | POST | /api/auth/login | Autenticar y obtener JWT en header Authorization |
 | POST | /api/products | Registrar producto (ADMIN) |
 | GET | /api/products/{productId} | Consultar producto |
+| PUT | /api/products/{productId} | Editar nombre, precio y activo (ADMIN) |
 | GET | /api/products?page=0&size=20 | Consultar catálogo paginado |
 | POST | /api/customers | Registrar cliente |
 | GET | /api/customers/{customerId} | Consultar cliente |
@@ -124,8 +126,9 @@ La consulta paginada devuelve `content`, `page`, `size`, `totalElements`,
 `totalPages` y `last`; usa página0/tamaño20 por defecto y tamaño entre1 y100.
 
 Producto inexistente recibe404 con código `product-not-found`; código duplicado
-recibe409 con `product-code-already-exists`. No hay edición, borrado ni cambios
-de stock habilitados todavía. La migración V7 crea products, sin datos de ejemplo.
+recibe409 con `product-code-already-exists`. La edición recibe obligatoriamente `name`, `price` y `active`; permite
+desactivar y reactivar sin borrar. Los productos inactivos siguen siendo
+consultables. No hay borrado ni cambios de stock habilitados todavía. La migración V7 crea products, sin datos de ejemplo.
 
 ## Acceso local
 
@@ -167,7 +170,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene treinta y cinco pruebas:
+La batería actual contiene treinta y nueve pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -185,9 +188,10 @@ La batería actual contiene treinta y cinco pruebas:
   límites de parámetros. Incluyen contrato MVC de parámetros predeterminados,
   respuesta paginada y errores 400/404 mediante MockMvc sin cadena de seguridad.
 
-- Nueve pruebas del catálogo con PostgreSQL y MockMvc usando la cadena real de
+- Trece pruebas del catálogo con PostgreSQL y MockMvc usando la cadena real de
   seguridad/JWT: alta, normalización, persistencia, duplicados, consultas,
-  paginación, validaciones y permisos. No simulan dos altas simultáneas.
+  paginación, validaciones y permisos, edición/desactivación/reactivación y
+  conservación de código, stock y datos del alta. No simulan dos altas simultáneas.
 - Dos pruebas unitarias del servicio: normalización/guardado y rechazo previo
   de código existente.
 - Dos pruebas MVC del handler: la restricción única del código responde409,
@@ -209,7 +213,7 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 
 ## Próximos pasos y límites actuales
 
-- Incorporar edición/desactivación de productos y movimientos básicos de existencias.
+- Incorporar movimientos básicos de existencias.
 - Incorporar ventas y su integración con la cuenta corriente de mayoristas.
 - Ampliar las pruebas automatizadas de las reglas de negocio.
 - Trabajar idempotencia y conflictos entre operaciones simultáneas.

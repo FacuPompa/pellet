@@ -177,13 +177,95 @@ class ProductCatalogIntegrationTest {
     }
 
     @Test
-    void editsAndDeletesAreNotEnabledInThisCut() throws Exception {
+    void deletesRemainDisabled() throws Exception {
         ProductResponse product = create("NOEDIT-001");
         mvc.perform(delete("/api/products/" + product.id()).header("Authorization", adminToken))
                 .andExpect(status().isForbidden());
-        mvc.perform(put("/api/products/" + product.id()).header("Authorization", adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isForbidden());
         assertEquals("NOEDIT-001", service.findProductById(product.id()).code());
     }
+    @Test
+    void adminCanEditWithoutChangingCodeStockOrCreationMetadata() throws Exception {
+        ProductResponse created = create("EDIT-001");
+        // Fixture sintético para verificar preservación de existencias no nulas.
+        entityManager.createNativeQuery("UPDATE products SET stock_quantity = 7 WHERE id = :id")
+                .setParameter("id", created.id()).executeUpdate();
+        entityManager.clear();
+        ProductResponse before = service.findProductById(created.id());
+        mvc.perform(put("/api/products/" + created.id()).header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Nuevo nombre\",\"price\":13500.50,\"active\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Nuevo nombre"))
+                .andExpect(jsonPath("$.active").value(false)).andExpect(jsonPath("$.stockQuantity").value(7));
+        entityManager.flush();
+        entityManager.clear();
+        ProductResponse after = service.findProductById(created.id());
+        assertEquals(before.code(), after.code());
+        assertEquals(before.createdAt(), after.createdAt());
+        assertEquals(before.createdBy(), after.createdBy());
+        assertEquals(7, after.stockQuantity());
+        assertEquals(0, new BigDecimal("13500.50").compareTo(after.price()));
+        mvc.perform(get("/api/products/" + created.id()).header("Authorization", operatorToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        assertTrue(service.findProducts(0, 100).content().stream().anyMatch(p -> p.id().equals(created.id())));
+    }
+
+    @Test
+    void repeatedPutAndReactivationPreserveProductIdentity() throws Exception {
+        ProductResponse created = create("REACTIVATE-001");
+        String url = "/api/products/" + created.id();
+        String body = "{\"name\":\"Mismo producto\",\"price\":50.25,\"active\":false}";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(put(url).header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(created.id()))
+                    .andExpect(jsonPath("$.active").value(false));
+        }
+        mvc.perform(put(url).header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("false", "true")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        entityManager.flush();
+        entityManager.clear();
+        assertTrue(service.findProductById(created.id()).active());
+    }
+
+    @Test
+    void invalidEditsShouldReturn400WithoutChangingProduct() throws Exception {
+        ProductResponse created = create("INVALID-EDIT-001");
+        for (String body : new String[]{
+                "{\"name\":\" \",\"price\":10,\"active\":true}",
+                "{\"price\":10,\"active\":true}",
+                "{\"name\":\"Nombre\",\"active\":true}",
+                "{\"name\":\"Nombre\",\"price\":0,\"active\":true}",
+                "{\"name\":\"Nombre\",\"price\":-1,\"active\":true}",
+                "{\"name\":\"Nombre\",\"price\":1.001,\"active\":true}",
+                "{\"name\":\"Nombre\",\"price\":10}",
+                "{\"name\":\"Nombre\",\"price\":10,\"active\":null}",
+                "{\"name\":\"" + "x".repeat(256) + "\",\"price\":10,\"active\":true}"}) {
+            mvc.perform(put("/api/products/" + created.id()).header("Authorization", adminToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        entityManager.flush();
+        entityManager.clear();
+        ProductResponse after = service.findProductById(created.id());
+        assertEquals(created.name(), after.name());
+        assertEquals(0, created.price().compareTo(after.price()));
+        assertTrue(after.active());
+    }
+
+    @Test
+    void editShouldRequireAdminAndExistingProduct() throws Exception {
+        ProductResponse created = create("PERMISSIONS-EDIT-001");
+        String body = "{\"name\":\"Cambio no permitido\",\"price\":10,\"active\":false}";
+        String url = "/api/products/" + created.id();
+        mvc.perform(put(url).header("Authorization", operatorToken).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/products/-1").header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("product-not-found"));
+        assertEquals(created.name(), service.findProductById(created.id()).name());
+        assertTrue(service.findProductById(created.id()).active());
+    }
+
 }
