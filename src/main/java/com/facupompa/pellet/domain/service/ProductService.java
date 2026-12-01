@@ -39,8 +39,8 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductResponse findProductById(Long productId) {
-        ProductEntity product = productRepository.findById(productId)
-                .orElseThrow(() -> new ProductNotFoundException(productId));
+        ProductEntity product = productRepository.findById(productId).orElseThrow(() ->
+                new ProductNotFoundException(productId));
         return toResponse(product);
     }
 
@@ -63,8 +63,17 @@ public class ProductService {
         for (ProductEntity product : products) {
             responses.add(toResponse(product));
         }
-        return new ProductPageResponse(responses, products.getNumber(), products.getSize(),
-                products.getTotalElements(), products.getTotalPages(), products.isLast());
+        return new ProductPageResponse(responses, products.getNumber(), products.getSize(), products.getTotalElements(), products.getTotalPages(), products.isLast());
+    }
+
+    @Transactional
+    public ProductResponse updateProduct(Long productId, UpdateProductRequest request) {
+        ProductEntity product =  productRepository.findById(productId).orElseThrow(() -> {
+          return new ProductNotFoundException(productId);
+        });
+        product.updateDetails(request.name(), request.price(), request.active());
+
+        return toResponse(product);
     }
 
     private ProductResponse toResponse(ProductEntity product) {
