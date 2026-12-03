@@ -1,8 +1,8 @@
 # Pellet API — Postman
 
 Colección del alcance actual: autenticación, clientes, deudas, cobros/anulaciones
-con historial y autoría, y alta/consulta/edición/desactivación del catálogo. No incluye funcionalidades
-pendientes de movimientos de stock o ventas.
+con historial y autoría, alta/consulta/edición/desactivación del catálogo y movimientos básicos de stock.
+No incluye historial paginado de stock ni ventas.
 
 ## Importar y preparar
 
@@ -42,11 +42,17 @@ una iteración y ejecución secuencial, sin datos externos:
    edita, desactiva y reactiva el producto creado; se comprueba que no se altera
    su código y se prueban validaciones/permisos de PUT.
 
+6. **Movimientos de stock:** crea un producto propio y captura stockProductId;
+   carga10, ingresa5 y ajusta salida2 para obtener13. Comprueba validaciones,
+   permisos e inactivo; reactiva, compensa la salida y registra una salida exacta
+   para terminar en cero. No ejecuta movimientos sobre el producto del catálogo.
+
 Las peticiones incluyen tests del estado HTTP y, cuando corresponde, del código
 ApiError, metadatos o autoría. Los resultados aparecen en Test Results.
 
 **El recorrido modifica la base seleccionada:** crea un cliente, una deuda,
-un cobro que después anula y un producto. No elimina registros ni hace rollback.
+un cobro que después anula, un producto de catálogo y otro producto con
+movimientos de stock. No elimina registros ni hace rollback.
 Usar una base local de prueba. Cada repetición agrega datos nuevos; no es una
 prueba de carga ni una colección idempotente.
 

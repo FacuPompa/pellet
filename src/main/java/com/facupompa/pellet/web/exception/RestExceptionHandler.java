@@ -3,6 +3,7 @@ package com.facupompa.pellet.web.exception;
 import com.facupompa.pellet.domain.exception.*;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -88,4 +89,30 @@ public class RestExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiError("data-integrity-error", "No se pudo guardar la información"));
     }
+    @ExceptionHandler(ProductInactiveException.class)
+    ResponseEntity<ApiError> handleProductInactive(ProductInactiveException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("product-inactive", exception.getMessage()));
+    }
+
+    @ExceptionHandler(InsufficientStockException.class)
+    ResponseEntity<ApiError> handleInsufficientStock(InsufficientStockException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("insufficient-stock", exception.getMessage()));
+    }
+
+    @ExceptionHandler(InitialStockAlreadyRecordedException.class)
+    ResponseEntity<ApiError> handleInitialStockAlreadyRecorded(InitialStockAlreadyRecordedException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("initial-stock-already-recorded", exception.getMessage()));
+    }
+
+    @ExceptionHandler(StockLimitExceededException.class)
+    ResponseEntity<ApiError> handleStockLimitExceeded(StockLimitExceededException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError("stock-limit-exceeded", exception.getMessage()));
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ResponseEntity<ApiError> handleConcurrentProductUpdate(PessimisticLockingFailureException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError("product-update-conflict", "No se pudo completar la modificación concurrente. Consultá el estado actual"));
+    }
+
 }

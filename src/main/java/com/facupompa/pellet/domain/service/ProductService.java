@@ -68,7 +68,7 @@ public class ProductService {
 
     @Transactional
     public ProductResponse updateProduct(Long productId, UpdateProductRequest request) {
-        ProductEntity product =  productRepository.findById(productId).orElseThrow(() -> {
+        ProductEntity product =  productRepository.findByIdForUpdate(productId).orElseThrow(() -> {
           return new ProductNotFoundException(productId);
         });
         product.updateDetails(request.name(), request.price(), request.active());

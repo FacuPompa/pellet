@@ -4,7 +4,8 @@ Backend de gestión para pequeñas distribuidoras y forrajerías, en evolución
 hacia productos, existencias y ventas. Actualmente permite registrar clientes,
 deudas y cobros en pesos argentinos, consultar saldos y conservar su historial.
 Incluye alta, consulta y edición/desactivación del catálogo de productos.
-Los movimientos de existencias y las ventas todavía no están implementados.
+Incluye movimientos básicos y consulta de existencias. El historial paginado
+de stock y las ventas todavía no están implementados.
 
 La aplicación registra pagos que ya ocurrieron; no mueve dinero ni integra
 pasarelas de pago o facturación fiscal.
@@ -17,6 +18,10 @@ pasarelas de pago o facturación fiscal.
 - Alta y edición/desactivación/reactivación de productos reservadas a ADMIN;
   consulta para ADMIN y OPERATOR. Código, stock y datos de creación se conservan.
 
+- Movimientos inmutables de stock con motivo, fecha, usuario y cantidades
+  anterior/resultante. Carga inicial, entradas y ajustes de entrada/salida.
+- Existencias no negativas, transacciones y bloqueo pesimista compartido con
+  edición de productos. Movimientos manuales solo ADMIN.
 - Registro de clientes y consulta por identificador.
 - Registro de deudas asociadas a un cliente y consulta de sus deudas.
 - Vencimiento opcional: si se omite, se asigna un mes calendario desde la fecha
@@ -85,6 +90,8 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 | POST | /api/products | Registrar producto (ADMIN) |
 | GET | /api/products/{productId} | Consultar producto |
 | PUT | /api/products/{productId} | Editar nombre, precio y activo (ADMIN) |
+| GET | /api/products/{productId}/stock | Consultar existencias |
+| POST | /api/products/{productId}/stock-movements | Registrar movimiento (ADMIN) |
 | GET | /api/products?page=0&size=20 | Consultar catálogo paginado |
 | POST | /api/customers | Registrar cliente |
 | GET | /api/customers/{customerId} | Consultar cliente |
@@ -128,7 +135,31 @@ La consulta paginada devuelve `content`, `page`, `size`, `totalElements`,
 Producto inexistente recibe404 con código `product-not-found`; código duplicado
 recibe409 con `product-code-already-exists`. La edición recibe obligatoriamente `name`, `price` y `active`; permite
 desactivar y reactivar sin borrar. Los productos inactivos siguen siendo
-consultables. No hay borrado ni cambios de stock habilitados todavía. La migración V7 crea products, sin datos de ejemplo.
+consultables. No hay borrado ni edición directa de existencias. La migración V7
+crea products, sin datos de ejemplo.
+
+### Existencias y movimientos
+
+El POST de movimientos recibe `type`, `quantity` y `reason`. Tipos admitidos:
+`INITIAL_LOAD`, `ENTRY`, `ADJUSTMENT_IN` y `ADJUSTMENT_OUT`. La cantidad es un
+entero positivo hasta2147483647; no se truncan fracciones. Solo ADJUSTMENT_OUT
+resta. El motivo es obligatorio y admite hasta255 caracteres. Autor, fecha y
+existencias anterior/resultante se asignan en el servidor.
+
+INITIAL_LOAD solo puede ser el primer movimiento; no es obligatorio realizarlo
+antes de una entrada. Movimientos sobre productos inactivos se rechazan; sus
+existencias siguen consultables. Stock negativo o desbordamiento, producto
+inactivo y carga inicial posterior reciben409. Producto inexistente recibe404.
+No se editan ni eliminan movimientos: las correcciones son nuevos ajustes.
+
+La migración V8 crea stock_movements con restricciones e índices. Cada operación
+bloquea la fila del producto y confirma stock/movimiento en una transacción.
+La edición del producto usa el mismo bloqueo. Si la base informa un fallo de
+bloqueo pesimista, la API devuelve409 con código `product-update-conflict`.
+El historial paginado de stock todavía no tiene endpoint.
+
+Esto no aporta idempotencia: reenviar una entrada puede registrarla nuevamente.
+La protección de stock tampoco modifica los límites de concurrencia de cobros.
 
 ## Acceso local
 
@@ -170,7 +201,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene treinta y nueve pruebas:
+La batería actual contiene cincuenta y seis pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -198,8 +229,18 @@ La batería actual contiene treinta y nueve pruebas:
   incluso envuelta en otras causas; otro fallo de integridad responde500 con
   mensaje genérico y sin detalles internos.
 
+- Cuatro pruebas unitarias de stock: suma/resta, compensación, cero exacto,
+  insuficiencia, desbordamiento e inactividad.
+- Ocho pruebas de stock con PostgreSQL: persistencia/reconstrucción, carga inicial,
+  rechazo sin efectos, rollback por fallo de inserción, restricciones y tres
+  escenarios con transacciones concurrentes (salidas, entradas y edición).
+- Cinco pruebas HTTP de stock con JWT: secuencia, validación estricta de enteros,
+  autor del servidor, permisos, conflictos y productos inexistentes.
+
 Las pruebas de integración crean sus propios datos y revierten sus transacciones
-al terminar. No comprueban concurrencia ni representan cobertura completa de la API.
+al terminar. Las pruebas de concurrencia usan fixtures comprometidos y los
+eliminan al finalizar. La concurrencia cubierta corresponde al stock y edición
+de productos; no representa cobertura completa de la API ni de cobranzas.
 Los contratos HTTP y las validaciones de entrada también se comprobaron manualmente
 con Postman y DataGrip.
 
@@ -213,7 +254,7 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 
 ## Próximos pasos y límites actuales
 
-- Incorporar movimientos básicos de existencias.
+- Incorporar consulta paginada del historial de movimientos de existencias.
 - Incorporar ventas y su integración con la cuenta corriente de mayoristas.
 - Ampliar las pruebas automatizadas de las reglas de negocio.
 - Trabajar idempotencia y conflictos entre operaciones simultáneas.
