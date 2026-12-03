@@ -1,5 +1,9 @@
 package com.facupompa.pellet.persistence.entity;
 
+import com.facupompa.pellet.domain.exception.InsufficientStockException;
+import com.facupompa.pellet.domain.exception.ProductInactiveException;
+import com.facupompa.pellet.domain.exception.StockLimitExceededException;
+import com.facupompa.pellet.domain.model.StockMovementType;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -52,5 +56,25 @@ public class ProductEntity {
         this.name = name;
         this.price = price;
         this.active = active;
+    }
+
+    public void applyStockMovement(StockMovementType type, int quantity) {
+        if (!active) {
+            throw new ProductInactiveException(id);
+        }
+        if (type == null || quantity <= 0) {
+            throw new IllegalArgumentException("El tipo es obligatorio y la cantidad debe ser positiva");
+        }
+        long resultingStock = switch (type) {
+            case INITIAL_LOAD, ENTRY, ADJUSTMENT_IN -> (long) stockQuantity + quantity;
+            case ADJUSTMENT_OUT -> (long) stockQuantity - quantity;
+        };
+        if (resultingStock < 0) {
+            throw new InsufficientStockException(id);
+        }
+        if (resultingStock > Integer.MAX_VALUE) {
+            throw new StockLimitExceededException(id);
+        }
+        stockQuantity = (int) resultingStock;
     }
 }

@@ -2360,6 +2360,1127 @@
           ]
         }
       ]
+    },
+    {
+      "name": "06 - Movimientos de stock",
+      "description": "Crea su propio producto. Stock0->10->15->13, errores sin cambios, desactivación/reactivación, compensación y salida exacta. Movimientos persistidos e inmutables; historial paginado pendiente. No valida concurrencia ni idempotencia.",
+      "item": [
+        {
+          "name": "Crear producto para stock - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products",
+            "description": "Esperado 201. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"STOCK-{{$guid}}\",\n  \"name\": \"Producto sintético de existencias\",\n  \"price\": 100.25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"stockProductId\");",
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.environment.set(\"stockProductId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Existencia inicial - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock",
+            "description": "Esperado 200. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Existencias\", function () { pm.expect(pm.response.json().stockQuantity).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Carga inicial de 10 - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 201. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"INITIAL_LOAD\",\n  \"quantity\": 10,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Autor del movimiento\", function () { pm.expect(pm.response.json().registeredBy).to.eql(pm.environment.get(\"adminUsername\")); });",
+                  "if (pm.response.code === 201) pm.test(\"Stock resultante\", function () { pm.expect(pm.response.json().resultingStock).to.eql(10); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Entrada de 5 - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 201. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 5,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Autor del movimiento\", function () { pm.expect(pm.response.json().registeredBy).to.eql(pm.environment.get(\"adminUsername\")); });",
+                  "if (pm.response.code === 201) pm.test(\"Stock resultante\", function () { pm.expect(pm.response.json().resultingStock).to.eql(15); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Ajuste de salida de 2 - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 201. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ADJUSTMENT_OUT\",\n  \"quantity\": 2,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Autor del movimiento\", function () { pm.expect(pm.response.json().registeredBy).to.eql(pm.environment.get(\"adminUsername\")); });",
+                  "if (pm.response.code === 201) pm.test(\"Stock resultante\", function () { pm.expect(pm.response.json().resultingStock).to.eql(13); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Consultar existencia 13 - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock",
+            "description": "Esperado 200. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Existencias\", function () { pm.expect(pm.response.json().stockQuantity).to.eql(13); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Carga inicial repetida - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 409. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"INITIAL_LOAD\",\n  \"quantity\": 1,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"initial-stock-already-recorded\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Salida superior a existencia - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 409. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ADJUSTMENT_OUT\",\n  \"quantity\": 14,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"insufficient-stock\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cantidad fraccionada - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 400. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 2.5,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cantidad cero - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 400. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 0,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cantidad negativa - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 400. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": -1,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cantidad fuera de Integer - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 400. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 2147483648,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Motivo vacío - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 400. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 1,\n  \"reason\": \" \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "SALE todavía no admitido - 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 400. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SALE\",\n  \"quantity\": 1,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Operador no puede registrar - 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 403. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 1,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Sin autenticación - 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock",
+            "description": "Esperado 401. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Stock de producto inexistente - 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{missingId}}/stock",
+            "description": "Esperado 404. Usar producto sintético creado en esta carpeta y ejecutar en orden."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"product-not-found\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Movimiento de producto inexistente - 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{missingId}}/stock-movements",
+            "description": "Esperado 404. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 1,\n  \"reason\": \"Prueba\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"product-not-found\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Desactivar producto de stock - 200",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}",
+            "description": "Esperado 200. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Producto sintético de existencias\",\n  \"price\": 100.25,\n  \"active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Movimiento con producto inactivo - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 409. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 1,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) pm.test(\"Código de error\", function () { pm.expect(pm.response.json().code).to.eql(\"product-inactive\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Inactivo conserva existencia 13 - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock",
+            "description": "Esperado 200. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Existencias\", function () { pm.expect(pm.response.json().stockQuantity).to.eql(13); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Reactivar producto de stock - 200",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}",
+            "description": "Esperado 200. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Producto sintético de existencias\",\n  \"price\": 100.25,\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Compensar salida con ajuste de entrada - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 201. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ADJUSTMENT_IN\",\n  \"quantity\": 2,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Autor del movimiento\", function () { pm.expect(pm.response.json().registeredBy).to.eql(pm.environment.get(\"adminUsername\")); });",
+                  "if (pm.response.code === 201) pm.test(\"Stock resultante\", function () { pm.expect(pm.response.json().resultingStock).to.eql(15); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Salida exacta deja cero - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Esperado 201. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ADJUSTMENT_OUT\",\n  \"quantity\": 15,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.test(\"Autor del movimiento\", function () { pm.expect(pm.response.json().registeredBy).to.eql(pm.environment.get(\"adminUsername\")); });",
+                  "if (pm.response.code === 201) pm.test(\"Stock resultante\", function () { pm.expect(pm.response.json().resultingStock).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Existencia final cero - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock",
+            "description": "Esperado 200. Usar producto sintético creado en esta carpeta y ejecutar en orden.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Existencias\", function () { pm.expect(pm.response.json().stockQuantity).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
     }
   ]
 }
