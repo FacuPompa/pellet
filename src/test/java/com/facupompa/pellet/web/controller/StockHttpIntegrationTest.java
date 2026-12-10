@@ -6,6 +6,7 @@ import com.facupompa.pellet.domain.service.*;
 import com.facupompa.pellet.persistence.entity.UserEntity;
 import com.facupompa.pellet.persistence.repository.*;
 import com.facupompa.pellet.web.security.JsonWebTokenUtils;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ class StockHttpIntegrationTest {
     @Autowired private StockMovementRepository movements;
     @Autowired private UserRepository users;
     @Autowired private JsonWebTokenUtils jwt;
+    @Autowired private EntityManager entityManager;
     private MockMvc mvc;
     private Long id;
     private String admin;
@@ -134,4 +136,96 @@ class StockHttpIntegrationTest {
                         .content("{\"type\":\"ENTRY\",\"quantity\":1,\"reason\":\"Prueba\"}"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("product-not-found"));
     }
+    @Test
+    void historyIsPaginatedOrderedByIdAndContainsOnlyRequestedProductWithoutMutatingStock() throws Exception {
+        StockMovementResponse first = stock.registerMovement(id,
+                new CreateStockMovementRequest(StockMovementType.INITIAL_LOAD, BigDecimal.TEN, "Inicio"), adminName);
+        StockMovementResponse second = stock.registerMovement(id,
+                new CreateStockMovementRequest(StockMovementType.ENTRY, BigDecimal.valueOf(5), "Entrada"), adminName);
+        StockMovementResponse third = stock.registerMovement(id,
+                new CreateStockMovementRequest(StockMovementType.ADJUSTMENT_OUT, BigDecimal.valueOf(2), "Rotura"), adminName);
+        Long otherId = products.createProduct(new CreateProductRequest("OTHER-" + UUID.randomUUID(), "Otro", BigDecimal.TEN), adminName).id();
+        stock.registerMovement(otherId, new CreateStockMovementRequest(StockMovementType.ENTRY, BigDecimal.ONE, "Otro producto"), adminName);
+        // Misma fecha: el orden estable depende de id, no de diferencias de reloj.
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE stock_movements SET registered_at = '2026-12-10T12:00:00Z' WHERE product_id = :id")
+                .setParameter("id", id).executeUpdate();
+        entityManager.clear();
+        mvc.perform(get(url + "/stock-movements").param("page", "0").param("size", "2")
+                        .header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(first.id()))
+                .andExpect(jsonPath("$.content[1].id").value(second.id()))
+                .andExpect(jsonPath("$.content[0].productId").value(id))
+                .andExpect(jsonPath("$.content[0].registeredBy").value(adminName))
+                .andExpect(jsonPath("$.content[0].registeredAt").value("2026-12-10T12:00:00Z"))
+                .andExpect(jsonPath("$.content[0].type").value("INITIAL_LOAD"))
+                .andExpect(jsonPath("$.content[0].quantity").value(10))
+                .andExpect(jsonPath("$.content[0].reason").value("Inicio"))
+                .andExpect(jsonPath("$.content[0].previousStock").value(0))
+                .andExpect(jsonPath("$.content[0].resultingStock").value(10))
+                .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.last").value(false));
+        mvc.perform(get(url + "/stock-movements").param("page", "1").param("size", "2")
+                        .header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(third.id()))
+                .andExpect(jsonPath("$.content[0].previousStock").value(15))
+                .andExpect(jsonPath("$.content[0].resultingStock").value(13))
+                .andExpect(jsonPath("$.last").value(true));
+        assertEquals(13, stock.findProductStock(id).stockQuantity());
+        assertEquals(3, movements.countByProductId(id));
+    }
+
+    @Test
+    void emptyHistoryAndDefaultPaginationAreAvailableForExistingProduct() throws Exception {
+        mvc.perform(get(url + "/stock-movements").header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(0)).andExpect(jsonPath("$.totalPages").value(0))
+                .andExpect(jsonPath("$.last").value(true));
+        assertEquals(0, stock.findProductStock(id).stockQuantity());
+    }
+
+    @Test
+    void outOfRangeAndExtremeHistoryPagesAreEmptyWithPreservedTotals() throws Exception {
+        postMovement("ENTRY", "2", 201, null);
+        for (String page : new String[]{"999", "2147483647"}) {
+            mvc.perform(get(url + "/stock-movements").param("page", page).param("size", "100")
+                            .header("Authorization", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty())
+                    .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.totalPages").value(1))
+                    .andExpect(jsonPath("$.page").value(Integer.parseInt(page)))
+                    .andExpect(jsonPath("$.last").value(true));
+        }
+    }
+
+    @Test
+    void invalidHistoryParametersReturn400AndMissingProduct404() throws Exception {
+        for (String query : new String[]{"page=-1", "size=0", "size=101"}) {
+            mvc.perform(get(url + "/stock-movements?" + query).header("Authorization", admin))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid-pagination"));
+        }
+        mvc.perform(get(url + "/stock-movements?page=hola").header("Authorization", admin))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/products/-1/stock-movements").header("Authorization", admin))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("product-not-found"));
+        mvc.perform(get(url + "/stock-movements?size=1").header("Authorization", admin)).andExpect(status().isOk());
+    }
+
+    @Test
+    void inactiveHistoryIsReadableByBothRolesAndStillRequiresAuthentication() throws Exception {
+        postMovement("ENTRY", "1", 201, null);
+        products.updateProduct(id, new UpdateProductRequest("Inactivo", BigDecimal.TEN, false));
+        for (String token : new String[]{admin, operator}) {
+            mvc.perform(get(url + "/stock-movements").header("Authorization", token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        }
+        mvc.perform(get(url + "/stock-movements")).andExpect(status().isUnauthorized());
+        mvc.perform(get(url + "/stock-movements").header("Authorization", "Bearer invalid"))
+                .andExpect(status().isUnauthorized());
+        assertEquals(1, stock.findProductStock(id).stockQuantity());
+    }
+
 }
