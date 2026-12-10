@@ -2,7 +2,7 @@
 
 Colección del alcance actual: autenticación, clientes, deudas, cobros/anulaciones
 con historial y autoría, alta/consulta/edición/desactivación del catálogo y movimientos básicos de stock.
-No incluye historial paginado de stock ni ventas.
+Incluye historial paginado de stock; no incluye ventas.
 
 ## Importar y preparar
 
@@ -45,7 +45,9 @@ una iteración y ejecución secuencial, sin datos externos:
 6. **Movimientos de stock:** crea un producto propio y captura stockProductId;
    carga10, ingresa5 y ajusta salida2 para obtener13. Comprueba validaciones,
    permisos e inactivo; reactiva, compensa la salida y registra una salida exacta
-   para terminar en cero. No ejecuta movimientos sobre el producto del catálogo.
+   para terminar en cero. Consulta historial vacío, inactivo y paginado; comprueba
+   errores y permisos. El historial final tiene5 movimientos. No ejecuta
+   movimientos sobre el producto del catálogo.
 
 Las peticiones incluyen tests del estado HTTP y, cuando corresponde, del código
 ApiError, metadatos o autoría. Los resultados aparecen en Test Results.

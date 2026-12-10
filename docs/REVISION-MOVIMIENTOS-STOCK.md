@@ -2,8 +2,8 @@
 
 ## Resultado y alcance
 
-Registro de movimientos y consulta puntual de stock implementados. Historial
-paginado y ventas pendientes. No hay edición/borrado de movimientos ni cambios
+Registro de movimientos, consulta puntual de stock e historial paginado
+implementados. Ventas pendientes. No hay edición/borrado de movimientos ni cambios
 directos de stock. La corrección se registra como otro movimiento motivado.
 
 ## Orden de lectura sugerido
@@ -68,4 +68,18 @@ Este documento también es nuevo: docs/REVISION-MOVIMIENTOS-STOCK.md.
   no se configuró un timeout de espera fijo por petición.
 - La prueba de rollback fuerza una inserción inválida mediante llamada Java
   directa; una petición HTTP inválida se rechaza antes con400.
-- No hay historial paginado de stock, SALE, proveedores ni ventas todavía.
+- No hay SALE, proveedores ni ventas todavía.
+
+## Ampliación: historial paginado (2026-12-10)
+
+- Nuevo domain/dto/StockMovementPageResponse.
+- StockMovementRepository: consulta paginada por producto y countByProductId
+  para páginas extremas, sin depender de un offset superior al admitido por JPA.
+- StockService: validación y existencia de producto, consulta readOnly, ordenid,
+  mapeo compartido toResponse para registro e historial. Sin bloqueo de escritura.
+- StockController: GET /api/products/{productId}/stock-movements.
+- StockHttpIntegrationTest: cinco pruebas nuevas de paginación, datos y orden
+  con fecha igual, filtros, errores, inactivos, permisos y no modificación.
+- README y Postman actualizados:86 peticiones, JSON/scripts válidos, no ejecución
+  de colección en esta tarea. Tests Gradle:61 sin fallos,25segundos.
+- Sin migración ni cambios de Security.

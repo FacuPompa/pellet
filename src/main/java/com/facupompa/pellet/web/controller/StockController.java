@@ -3,6 +3,7 @@ package com.facupompa.pellet.web.controller;
 import com.facupompa.pellet.domain.dto.CreateStockMovementRequest;
 import com.facupompa.pellet.domain.dto.ProductStockResponse;
 import com.facupompa.pellet.domain.dto.StockMovementResponse;
+import com.facupompa.pellet.domain.dto.StockMovementPageResponse;
 import com.facupompa.pellet.domain.service.StockService;
 import com.facupompa.pellet.web.security.CurrentUserService;
 import jakarta.validation.Valid;
@@ -31,4 +32,12 @@ public class StockController {
     ResponseEntity<ProductStockResponse> findProductStock(@PathVariable Long productId) {
         return ResponseEntity.ok(stockService.findProductStock(productId));
     }
+    @GetMapping("/stock-movements")
+    ResponseEntity<StockMovementPageResponse> findMovementsByProductId(
+            @PathVariable Long productId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(stockService.findMovementsByProductId(productId, page, size));
+    }
+
 }

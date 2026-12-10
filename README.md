@@ -4,8 +4,8 @@ Backend de gestión para pequeñas distribuidoras y forrajerías, en evolución
 hacia productos, existencias y ventas. Actualmente permite registrar clientes,
 deudas y cobros en pesos argentinos, consultar saldos y conservar su historial.
 Incluye alta, consulta y edición/desactivación del catálogo de productos.
-Incluye movimientos básicos y consulta de existencias. El historial paginado
-de stock y las ventas todavía no están implementados.
+Incluye movimientos básicos, consulta de existencias e historial paginado
+de stock. Las ventas todavía no están implementadas.
 
 La aplicación registra pagos que ya ocurrieron; no mueve dinero ni integra
 pasarelas de pago o facturación fiscal.
@@ -92,6 +92,7 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 | PUT | /api/products/{productId} | Editar nombre, precio y activo (ADMIN) |
 | GET | /api/products/{productId}/stock | Consultar existencias |
 | POST | /api/products/{productId}/stock-movements | Registrar movimiento (ADMIN) |
+| GET | /api/products/{productId}/stock-movements?page=0&size=20 | Consultar historial de stock |
 | GET | /api/products?page=0&size=20 | Consultar catálogo paginado |
 | POST | /api/customers | Registrar cliente |
 | GET | /api/customers/{customerId} | Consultar cliente |
@@ -156,7 +157,13 @@ La migración V8 crea stock_movements con restricciones e índices. Cada operaci
 bloquea la fila del producto y confirma stock/movimiento en una transacción.
 La edición del producto usa el mismo bloqueo. Si la base informa un fallo de
 bloqueo pesimista, la API devuelve409 con código `product-update-conflict`.
-El historial paginado de stock todavía no tiene endpoint.
+El historial GET acepta `page` (predeterminado0) y `size` (predeterminado20,
+entre1 y100). Devuelve `content`, `page`, `size`, `totalElements`, `totalPages`
+y `last`, ordenado por ID ascendente. Incluye todos los datos del movimiento.
+Productos inactivos conservan acceso al historial para ADMIN y OPERATOR.
+Producto existente sin movimientos o página fuera de rango devuelve200 con
+contenido vacío; inexistente404 y parámetros inválidos400. Es una consulta de
+solo lectura y no altera existencias.
 
 Esto no aporta idempotencia: reenviar una entrada puede registrarla nuevamente.
 La protección de stock tampoco modifica los límites de concurrencia de cobros.
@@ -201,7 +208,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene cincuenta y seis pruebas:
+La batería actual contiene sesenta y una pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -234,8 +241,10 @@ La batería actual contiene cincuenta y seis pruebas:
 - Ocho pruebas de stock con PostgreSQL: persistencia/reconstrucción, carga inicial,
   rechazo sin efectos, rollback por fallo de inserción, restricciones y tres
   escenarios con transacciones concurrentes (salidas, entradas y edición).
-- Cinco pruebas HTTP de stock con JWT: secuencia, validación estricta de enteros,
-  autor del servidor, permisos, conflictos y productos inexistentes.
+- Diez pruebas HTTP de stock con JWT: secuencia, validación estricta de enteros,
+  autor del servidor, permisos, conflictos y productos inexistentes; historial
+  paginado, vacío, extremos de página, orden estable con fechas iguales, filtro
+  por producto, contenido histórico, lectura de inactivos y ausencia de cambios.
 
 Las pruebas de integración crean sus propios datos y revierten sus transacciones
 al terminar. Las pruebas de concurrencia usan fixtures comprometidos y los
@@ -254,7 +263,7 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 
 ## Próximos pasos y límites actuales
 
-- Incorporar consulta paginada del historial de movimientos de existencias.
+- Revisar el hito completo de catálogo y existencias antes de incorporar ventas.
 - Incorporar ventas y su integración con la cuenta corriente de mayoristas.
 - Ampliar las pruebas automatizadas de las reglas de negocio.
 - Trabajar idempotencia y conflictos entre operaciones simultáneas.

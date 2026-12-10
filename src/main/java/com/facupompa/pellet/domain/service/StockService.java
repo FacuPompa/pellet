@@ -3,6 +3,13 @@ package com.facupompa.pellet.domain.service;
 import com.facupompa.pellet.domain.dto.CreateStockMovementRequest;
 import com.facupompa.pellet.domain.dto.ProductStockResponse;
 import com.facupompa.pellet.domain.dto.StockMovementResponse;
+import com.facupompa.pellet.domain.dto.StockMovementPageResponse;
+import com.facupompa.pellet.domain.exception.InvalidPaginationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import java.util.ArrayList;
+import java.util.List;
 import com.facupompa.pellet.domain.exception.InitialStockAlreadyRecordedException;
 import com.facupompa.pellet.domain.exception.ProductInactiveException;
 import com.facupompa.pellet.domain.exception.ProductNotFoundException;
@@ -45,7 +52,7 @@ public class StockService {
         StockMovementEntity movement = new StockMovementEntity(product, request.type(), quantity, request.reason(), Instant.now(), username, previousStock, product.getStockQuantity());
         StockMovementEntity saved = stockMovementRepository.save(movement);
 
-        return new StockMovementResponse(saved.getId(), productId, saved.getType(), saved.getQuantity(), saved.getReason(), saved.getRegisteredAt(), saved.getRegisteredBy(), saved.getPreviousStock(), saved.getResultingStock());
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -54,4 +61,35 @@ public class StockService {
                 new ProductNotFoundException(productId));
         return new ProductStockResponse(productId, product.getStockQuantity());
     }
+    @Transactional(readOnly = true)
+    public StockMovementPageResponse findMovementsByProductId(Long productId, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new InvalidPaginationException();
+        }
+        productRepository.findById(productId).orElseThrow(() -> new ProductNotFoundException(productId));
+        // JPA admite desplazamientos int; una página extrema vacía no necesita consultarlos.
+        if ((long) page * size > Integer.MAX_VALUE) {
+            long total = stockMovementRepository.countByProductId(productId);
+            if ((long) page * size < total) {
+                throw new InvalidPaginationException();
+            }
+            int totalPages = (int) Math.min(Integer.MAX_VALUE, total / size + (total % size == 0 ? 0 : 1));
+            return new StockMovementPageResponse(List.of(), page, size, total, totalPages, true);
+        }
+        Page<StockMovementEntity> movements = stockMovementRepository.findAllByProductId(productId,
+                PageRequest.of(page, size, Sort.by("id")));
+        List<StockMovementResponse> responses = new ArrayList<>();
+        for (StockMovementEntity movement : movements) {
+            responses.add(toResponse(movement));
+        }
+        return new StockMovementPageResponse(responses, movements.getNumber(), movements.getSize(),
+                movements.getTotalElements(), movements.getTotalPages(), movements.isLast());
+    }
+
+    private StockMovementResponse toResponse(StockMovementEntity movement) {
+        return new StockMovementResponse(movement.getId(), movement.getProduct().getId(), movement.getType(),
+                movement.getQuantity(), movement.getReason(), movement.getRegisteredAt(), movement.getRegisteredBy(),
+                movement.getPreviousStock(), movement.getResultingStock());
+    }
+
 }
