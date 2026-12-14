@@ -42,6 +42,19 @@ public class StockMovementEntity {
     @Column(name = "resulting_stock", nullable = false, updatable = false)
     private Integer resultingStock;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sale_id", updatable = false)
+    private SaleEntity sale;
+
+    public static StockMovementEntity forSale(ProductEntity product, int quantity, SaleEntity sale,
+                                              int previousStock) {
+        StockMovementEntity movement = new StockMovementEntity(product, StockMovementType.SALE, quantity,
+                "Venta al contado", sale.getRegisteredAt(), sale.getRegisteredBy(), previousStock,
+                product.getStockQuantity());
+        movement.sale = sale;
+        return movement;
+    }
+
     public StockMovementEntity(ProductEntity product, StockMovementType type, Integer quantity, String reason, Instant registeredAt, String registeredBy, Integer previousStock, Integer resultingStock) {
         this.product = product;
         this.type = type;

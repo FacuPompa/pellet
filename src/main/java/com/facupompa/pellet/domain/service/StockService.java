@@ -15,6 +15,10 @@ import com.facupompa.pellet.domain.exception.ProductInactiveException;
 import com.facupompa.pellet.domain.exception.ProductNotFoundException;
 import com.facupompa.pellet.domain.model.StockMovementType;
 import com.facupompa.pellet.persistence.entity.ProductEntity;
+import com.facupompa.pellet.persistence.entity.SaleEntity;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.facupompa.pellet.persistence.entity.StockMovementEntity;
 import com.facupompa.pellet.persistence.repository.ProductRepository;
 import com.facupompa.pellet.persistence.repository.StockMovementRepository;
@@ -35,6 +39,9 @@ public class StockService {
 
     @Transactional
     public StockMovementResponse registerMovement(Long productId, CreateStockMovementRequest request, String username) {
+        if (request.type() == StockMovementType.SALE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SALE requiere registrar una venta");
+        }
         ProductEntity product = productRepository.findByIdForUpdate(productId).orElseThrow(() ->
                 new ProductNotFoundException(productId));
         if (!product.isActive()) {
@@ -53,6 +60,13 @@ public class StockService {
         StockMovementEntity saved = stockMovementRepository.save(movement);
 
         return toResponse(saved);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordSaleMovement(ProductEntity lockedProduct, int quantity, SaleEntity sale) {
+        int previousStock = lockedProduct.getStockQuantity();
+        lockedProduct.applyStockMovement(StockMovementType.SALE, quantity);
+        stockMovementRepository.save(StockMovementEntity.forSale(lockedProduct, quantity, sale, previousStock));
     }
 
     @Transactional(readOnly = true)
@@ -89,7 +103,8 @@ public class StockService {
     private StockMovementResponse toResponse(StockMovementEntity movement) {
         return new StockMovementResponse(movement.getId(), movement.getProduct().getId(), movement.getType(),
                 movement.getQuantity(), movement.getReason(), movement.getRegisteredAt(), movement.getRegisteredBy(),
-                movement.getPreviousStock(), movement.getResultingStock());
+                movement.getPreviousStock(), movement.getResultingStock(),
+                movement.getSale() == null ? null : movement.getSale().getId());
     }
 
 }

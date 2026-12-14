@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 class StockIntegrationTest {
     @Autowired private StockService service;
+    @Autowired private SaleService sales;
     @Autowired private ProductService productService;
     @Autowired private ProductRepository products;
     @Autowired private JdbcTemplate jdbc;
@@ -199,5 +200,26 @@ class StockIntegrationTest {
     private static void await(CountDownLatch latch) {
         try { if (!latch.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Timeout de coordinación del test"); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
+    }
+
+    @Test
+    void insufficientSecondProductRollsBackSaleLinesAndFirstWithdrawal() {
+        move(StockMovementType.ENTRY, 10);
+        Long otherId = products.saveAndFlush(new ProductEntity("ST-" + UUID.randomUUID(),
+                "Sin stock", BigDecimal.TEN, Instant.now(), "stock-test")).getId();
+        String actor = "stock-sale-" + UUID.randomUUID();
+        try {
+            var request = new CreateSaleRequest(com.facupompa.pellet.domain.model.PaymentMethod.CASH,
+                    List.of(new CreateSaleRequest.Item(otherId, BigDecimal.ONE),
+                            new CreateSaleRequest.Item(productId, BigDecimal.valueOf(2))));
+            assertThrows(InsufficientStockException.class, () -> sales.registerSale(request, actor));
+            assertEquals(10, service.findProductStock(productId).stockQuantity());
+            assertEquals(0, service.findProductStock(otherId).stockQuantity());
+            assertEquals(1, count());
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sales WHERE registered_by = ?",
+                    Integer.class, actor));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE id = ?", otherId);
+        }
     }
 }

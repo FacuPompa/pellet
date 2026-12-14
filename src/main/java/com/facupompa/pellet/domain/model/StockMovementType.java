@@ -4,5 +4,6 @@ public enum StockMovementType {
     INITIAL_LOAD,
     ENTRY,
     ADJUSTMENT_IN,
-    ADJUSTMENT_OUT
+    ADJUSTMENT_OUT,
+    SALE
 }
