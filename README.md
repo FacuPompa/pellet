@@ -5,7 +5,7 @@ hacia productos, existencias y ventas. Actualmente permite registrar clientes,
 deudas y cobros en pesos argentinos, consultar saldos y conservar su historial.
 Incluye alta, consulta y edición/desactivación del catálogo de productos.
 Incluye movimientos básicos, consulta de existencias e historial paginado
-de stock. Las ventas todavía no están implementadas.
+de stock, y ventas al contado para consumidor final.
 
 La aplicación registra pagos que ya ocurrieron; no mueve dinero ni integra
 pasarelas de pago o facturación fiscal.
@@ -86,6 +86,8 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 
 | Método | Ruta | Operación |
 | --- | --- | --- |
+| POST | /api/sales | Registrar venta al contado |
+| GET | /api/sales/{saleId} | Consultar venta al contado |
 | POST | /api/auth/login | Autenticar y obtener JWT en header Authorization |
 | POST | /api/products | Registrar producto (ADMIN) |
 | GET | /api/products/{productId} | Consultar producto |
@@ -168,6 +170,20 @@ solo lectura y no altera existencias.
 Esto no aporta idempotencia: reenviar una entrada puede registrarla nuevamente.
 La protección de stock tampoco modifica los límites de concurrencia de cobros.
 
+### Ventas al contado
+
+ADMIN y OPERATOR pueden registrar una venta con `POST /api/sales` y consultar
+su detalle con `GET /api/sales/{saleId}`. El alta recibe `paymentMethod`
+(`CASH`, `BANK_TRANSFER` o `CARD`) e `items`, una lista de 1 a 100 renglones con
+`productId` y `quantity`. La cantidad es un entero positivo y cada producto
+aparece una sola vez. La API registra el medio de pago informado.
+
+El servidor calcula el total y conserva el código, nombre y precio unitario de
+cada renglón. La venta registra fecha y operador. Si falta stock o hay un producto
+inactivo, se revierte toda la operación. Los movimientos `SALE` se generan al
+confirmar la venta y muestran su `saleId` en el historial de existencias.
+Las ventas a cuenta para mayoristas siguen pendientes.
+
 ## Acceso local
 
 Configurar JWT_SECRET con una clave aleatoria local (por ejemplo, generada con
@@ -208,7 +224,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene sesenta y una pruebas:
+La batería actual contiene sesenta y cuatro pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -246,6 +262,9 @@ La batería actual contiene sesenta y una pruebas:
   paginado, vacío, extremos de página, orden estable con fechas iguales, filtro
   por producto, contenido histórico, lectura de inactivos y ausencia de cambios.
 
+- Tres pruebas de ventas al contado: recorrido HTTP, precio histórico,
+  validaciones y rollback de una venta con varios productos.
+
 Las pruebas de integración crean sus propios datos y revierten sus transacciones
 al terminar. Las pruebas de concurrencia usan fixtures comprometidos y los
 eliminan al finalizar. La concurrencia cubierta corresponde al stock y edición
@@ -263,8 +282,7 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 
 ## Próximos pasos y límites actuales
 
-- Revisar el hito completo de catálogo y existencias antes de incorporar ventas.
-- Incorporar ventas y su integración con la cuenta corriente de mayoristas.
+- Incorporar ventas a cuenta para mayoristas.
 - Ampliar las pruebas automatizadas de las reglas de negocio.
 - Trabajar idempotencia y conflictos entre operaciones simultáneas.
 

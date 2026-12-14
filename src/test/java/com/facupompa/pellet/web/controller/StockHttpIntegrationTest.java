@@ -228,4 +228,50 @@ class StockHttpIntegrationTest {
         assertEquals(1, stock.findProductStock(id).stockQuantity());
     }
 
+
+    @Test
+    void operatorCanSellAndReadHistoricalPriceAndLinkedStockMovement() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"paymentMethod":"CASH","items":[{"productId":%d,"quantity":2}]}
+                                """.formatted(id)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.total").value(20))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(10));
+        var movement = stock.findMovementsByProductId(id, 0, 20).content().getLast();
+        assertEquals(StockMovementType.SALE, movement.type());
+        assertNotNull(movement.saleId());
+        assertEquals(8, movement.resultingStock());
+
+        products.updateProduct(id, new UpdateProductRequest("Nuevo nombre", new BigDecimal("25"), true));
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get("/api/sales/" + movement.saleId()).header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(20))
+                .andExpect(jsonPath("$.items[0].productName").value("Producto stock"))
+                .andExpect(jsonPath("$.items[0].unitPrice").value(10));
+        mvc.perform(get("/api/sales/" + movement.saleId())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void saleRejectsFractionalAndRepeatedProducts() throws Exception {
+        for (String items : new String[]{
+                """
+                [{"productId":%d,"quantity":2.5}]
+                """.formatted(id),
+                """
+                [{"productId":%d,"quantity":1},{"productId":%d,"quantity":1}]
+                """.formatted(id, id)}) {
+            mvc.perform(post("/api/sales").header("Authorization", operator)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"paymentMethod":"CASH","items":%s}
+                                    """.formatted(items)))
+                    .andExpect(status().isBadRequest());
+        }
+        assertFalse(movements.existsByProductId(id));
+    }
 }

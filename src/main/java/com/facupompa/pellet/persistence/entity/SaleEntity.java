@@ -1,0 +1,51 @@
+package com.facupompa.pellet.persistence.entity;
+
+import com.facupompa.pellet.domain.model.PaymentMethod;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "sales")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class SaleEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private PaymentMethod paymentMethod;
+
+    @Column(nullable = false, precision = 32, scale = 2)
+    private BigDecimal total;
+
+    @Column(nullable = false)
+    private Instant registeredAt;
+
+    @Column(nullable = false, length = 100)
+    private String registeredBy;
+
+    @OneToMany(mappedBy = "sale", cascade = CascadeType.PERSIST)
+    @OrderBy("id ASC")
+    private List<SaleItemEntity> items = new ArrayList<>();
+
+    public SaleEntity(PaymentMethod paymentMethod, Instant registeredAt, String registeredBy) {
+        this.paymentMethod = paymentMethod;
+        this.registeredAt = registeredAt;
+        this.registeredBy = registeredBy;
+        this.total = BigDecimal.ZERO;
+    }
+
+    public void addItem(ProductEntity product, int quantity) {
+        SaleItemEntity item = new SaleItemEntity(this, product, quantity);
+        items.add(item);
+        total = total.add(item.getSubtotal());
+    }
+}

@@ -67,7 +67,7 @@ public class ProductEntity {
         }
         long resultingStock = switch (type) {
             case INITIAL_LOAD, ENTRY, ADJUSTMENT_IN -> (long) stockQuantity + quantity;
-            case ADJUSTMENT_OUT -> (long) stockQuantity - quantity;
+            case ADJUSTMENT_OUT, SALE -> (long) stockQuantity - quantity;
         };
         if (resultingStock < 0) {
             throw new InsufficientStockException(id);
