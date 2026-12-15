@@ -49,7 +49,7 @@ public class StockMovementEntity {
     public static StockMovementEntity forSale(ProductEntity product, int quantity, SaleEntity sale,
                                               int previousStock) {
         StockMovementEntity movement = new StockMovementEntity(product, StockMovementType.SALE, quantity,
-                "Venta al contado", sale.getRegisteredAt(), sale.getRegisteredBy(), previousStock,
+                sale.getDebt() == null ? "Venta al contado" : "Venta a cuenta", sale.getRegisteredAt(), sale.getRegisteredBy(), previousStock,
                 product.getStockQuantity());
         movement.sale = sale;
         return movement;

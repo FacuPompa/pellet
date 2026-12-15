@@ -5,7 +5,7 @@ hacia productos, existencias y ventas. Actualmente permite registrar clientes,
 deudas y cobros en pesos argentinos, consultar saldos y conservar su historial.
 Incluye alta, consulta y edición/desactivación del catálogo de productos.
 Incluye movimientos básicos, consulta de existencias e historial paginado
-de stock, y ventas al contado para consumidor final.
+de stock, y ventas al contado y a cuenta.
 
 La aplicación registra pagos que ya ocurrieron; no mueve dinero ni integra
 pasarelas de pago o facturación fiscal.
@@ -86,8 +86,8 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 
 | Método | Ruta | Operación |
 | --- | --- | --- |
-| POST | /api/sales | Registrar venta al contado |
-| GET | /api/sales/{saleId} | Consultar venta al contado |
+| POST | /api/sales | Registrar venta al contado o a cuenta |
+| GET | /api/sales/{saleId} | Consultar detalle de venta |
 | POST | /api/auth/login | Autenticar y obtener JWT en header Authorization |
 | POST | /api/products | Registrar producto (ADMIN) |
 | GET | /api/products/{productId} | Consultar producto |
@@ -170,7 +170,7 @@ solo lectura y no altera existencias.
 Esto no aporta idempotencia: reenviar una entrada puede registrarla nuevamente.
 La protección de stock tampoco modifica los límites de concurrencia de cobros.
 
-### Ventas al contado
+### Ventas
 
 ADMIN y OPERATOR pueden registrar una venta con `POST /api/sales` y consultar
 su detalle con `GET /api/sales/{saleId}`. El alta recibe `paymentMethod`
@@ -182,7 +182,12 @@ El servidor calcula el total y conserva el código, nombre y precio unitario de
 cada renglón. La venta registra fecha y operador. Si falta stock o hay un producto
 inactivo, se revierte toda la operación. Los movimientos `SALE` se generan al
 confirmar la venta y muestran su `saleId` en el historial de existencias.
-Las ventas a cuenta para mayoristas siguen pendientes.
+Para vender a cuenta enviá `customerId` de un cliente registrado en lugar de
+`paymentMethod`. Podés enviar `dueDate` (YYYY-MM-DD) o usar el vencimiento
+predeterminado de las deudas. Se genera una deuda por el total y se devuelve su
+`debtId`. Los cobros posteriores se registran en `POST /api/payments` y el saldo
+se consulta en `GET /api/debts/{debtId}/balance`. La deuda, la venta y las salidas
+de stock se guardan juntas. V10 incorpora el vínculo entre venta y deuda.
 
 ## Acceso local
 
@@ -224,7 +229,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene sesenta y cuatro pruebas:
+La batería actual contiene sesenta y siete pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -262,8 +267,8 @@ La batería actual contiene sesenta y cuatro pruebas:
   paginado, vacío, extremos de página, orden estable con fechas iguales, filtro
   por producto, contenido histórico, lectura de inactivos y ausencia de cambios.
 
-- Tres pruebas de ventas al contado: recorrido HTTP, precio histórico,
-  validaciones y rollback de una venta con varios productos.
+- Seis pruebas de ventas: precio histórico, validaciones, cobro parcial y
+  rollback de ventas al contado y a cuenta con varios productos.
 
 Las pruebas de integración crean sus propios datos y revierten sus transacciones
 al terminar. Las pruebas de concurrencia usan fixtures comprometidos y los
@@ -282,7 +287,6 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 
 ## Próximos pasos y límites actuales
 
-- Incorporar ventas a cuenta para mayoristas.
 - Ampliar las pruebas automatizadas de las reglas de negocio.
 - Trabajar idempotencia y conflictos entre operaciones simultáneas.
 

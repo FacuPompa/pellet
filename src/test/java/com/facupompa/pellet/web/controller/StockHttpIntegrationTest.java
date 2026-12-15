@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StockHttpIntegrationTest {
     @Autowired private WebApplicationContext context;
     @Autowired private ProductService products;
+    @Autowired private CustomerService customers;
     @Autowired private StockService stock;
     @Autowired private StockMovementRepository movements;
     @Autowired private UserRepository users;
@@ -272,6 +273,57 @@ class StockHttpIntegrationTest {
                                     """.formatted(items)))
                     .andExpect(status().isBadRequest());
         }
+        assertFalse(movements.existsByProductId(id));
+    }
+
+    @Test
+    void onAccountSaleCreatesDebtAndLaterPaymentLeavesStockUnchanged() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        long customerId = customers.createCustomer(new CreateCustomerRequest("Mayorista de prueba")).id();
+        String response = mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":%d,"dueDate":"2027-01-15","items":[{"productId":%d,"quantity":2}]}
+                                """.formatted(customerId, id)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.customerId").value(customerId))
+                .andExpect(jsonPath("$.paymentMethod").doesNotExist())
+                .andExpect(jsonPath("$.dueDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.total").value(20))
+                .andReturn().getResponse().getContentAsString();
+        long saleId = ((Number) com.jayway.jsonpath.JsonPath.read(response, "$.id")).longValue();
+        long debtId = ((Number) com.jayway.jsonpath.JsonPath.read(response, "$.debtId")).longValue();
+        entityManager.flush();
+        entityManager.clear();
+        mvc.perform(get("/api/sales/" + saleId).header("Authorization", operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.debtId").value(debtId));
+        mvc.perform(post("/api/payments").header("Authorization", operator)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"debtId":%d,"amount":5,"paymentMethod":"CASH"}
+                                """.formatted(debtId)))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/customers/" + customerId + "/balance").header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.remainingBalance").value(15));
+        assertEquals(8, stock.findProductStock(id).stockQuantity());
+        assertEquals(2, movements.countByProductId(id));
+    }
+
+    @Test
+    void saleRejectsAmbiguousPaymentAndMissingCustomer() throws Exception {
+        for (String fields : new String[]{"", "\"customerId\":1,\"paymentMethod\":\"CASH\",",
+                "\"paymentMethod\":\"CASH\",\"dueDate\":\"2027-01-15\","}) {
+            mvc.perform(post("/api/sales").header("Authorization", operator)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{%s\"items\":[{\"productId\":%d,\"quantity\":1}]}".formatted(fields, id)))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/sales").header("Authorization", operator).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"customerId":9223372036854775807,"items":[{"productId":%d,"quantity":1}]}
+                                """.formatted(id)))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("customer-not-found"));
         assertFalse(movements.existsByProductId(id));
     }
 }

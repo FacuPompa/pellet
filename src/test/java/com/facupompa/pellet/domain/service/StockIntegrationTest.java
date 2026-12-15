@@ -6,6 +6,11 @@ import com.facupompa.pellet.domain.model.StockMovementType;
 import com.facupompa.pellet.persistence.entity.ProductEntity;
 import com.facupompa.pellet.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.facupompa.pellet.persistence.entity.CustomerEntity;
+import com.facupompa.pellet.persistence.repository.CustomerRepository;
+import com.facupompa.pellet.domain.model.PaymentMethod;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class StockIntegrationTest {
     @Autowired private StockService service;
     @Autowired private SaleService sales;
+    @Autowired private CustomerRepository customers;
     @Autowired private ProductService productService;
     @Autowired private ProductRepository products;
     @Autowired private JdbcTemplate jdbc;
@@ -202,14 +208,16 @@ class StockIntegrationTest {
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
     }
 
-    @Test
-    void insufficientSecondProductRollsBackSaleLinesAndFirstWithdrawal() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void insufficientSecondProductRollsBackSaleLinesAndFirstWithdrawal(boolean onAccount) {
         move(StockMovementType.ENTRY, 10);
         Long otherId = products.saveAndFlush(new ProductEntity("ST-" + UUID.randomUUID(),
                 "Sin stock", BigDecimal.TEN, Instant.now(), "stock-test")).getId();
         String actor = "stock-sale-" + UUID.randomUUID();
+        Long customerId = onAccount ? customers.saveAndFlush(new CustomerEntity("Mayorista rollback")).getId() : null;
         try {
-            var request = new CreateSaleRequest(com.facupompa.pellet.domain.model.PaymentMethod.CASH,
+            var request = new CreateSaleRequest(onAccount ? null : PaymentMethod.CASH, customerId, null,
                     List.of(new CreateSaleRequest.Item(otherId, BigDecimal.ONE),
                             new CreateSaleRequest.Item(productId, BigDecimal.valueOf(2))));
             assertThrows(InsufficientStockException.class, () -> sales.registerSale(request, actor));
@@ -218,7 +226,14 @@ class StockIntegrationTest {
             assertEquals(1, count());
             assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sales WHERE registered_by = ?",
                     Integer.class, actor));
+            if (onAccount) {
+                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM debts WHERE customer_id = ?",
+                        Integer.class, customerId));
+            }
         } finally {
+            if (onAccount) {
+                customers.deleteById(customerId);
+            }
             jdbc.update("DELETE FROM products WHERE id = ?", otherId);
         }
     }

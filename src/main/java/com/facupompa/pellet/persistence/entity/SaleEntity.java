@@ -20,7 +20,7 @@ public class SaleEntity {
     private Long id;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(length = 30)
     private PaymentMethod paymentMethod;
 
     @Column(nullable = false, precision = 32, scale = 2)
@@ -31,6 +31,14 @@ public class SaleEntity {
 
     @Column(nullable = false, length = 100)
     private String registeredBy;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "debt_id", unique = true, updatable = false)
+    private DebtEntity debt;
+
+    public void linkDebt(DebtEntity debt) {
+        this.debt = debt;
+    }
 
     @OneToMany(mappedBy = "sale", cascade = CascadeType.PERSIST)
     @OrderBy("id ASC")
