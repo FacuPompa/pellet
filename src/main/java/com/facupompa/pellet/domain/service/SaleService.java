@@ -1,6 +1,12 @@
 package com.facupompa.pellet.domain.service;
 
 import com.facupompa.pellet.domain.dto.CreateSaleRequest;
+import com.facupompa.pellet.domain.dto.CustomerSalePageResponse;
+import com.facupompa.pellet.domain.exception.CustomerNotFoundException;
+import com.facupompa.pellet.domain.exception.InvalidPaginationException;
+import com.facupompa.pellet.persistence.repository.CustomerRepository;
+import org.springframework.data.domain.PageRequest;
+import java.util.List;
 import com.facupompa.pellet.domain.dto.CreateDebtRequest;
 import com.facupompa.pellet.persistence.repository.DebtRepository;
 import java.math.BigDecimal;
@@ -29,9 +35,11 @@ public class SaleService {
 
     private final DebtService debtService;
     private final DebtRepository debts;
+    private final CustomerRepository customers;
 
     public SaleService(ProductRepository products, SaleRepository sales, StockService stock,
-                       DebtService debtService, DebtRepository debts) {
+                       DebtService debtService, DebtRepository debts, CustomerRepository customers) {
+        this.customers = customers;
         this.debtService = debtService;
         this.debts = debts;
         this.products = products;
@@ -81,6 +89,33 @@ public class SaleService {
     public SaleResponse findSale(Long saleId) {
         return sales.findById(saleId).map(this::toResponse)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venta no encontrada"));
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerSalePageResponse findSalesByCustomerId(Long customerId, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new InvalidPaginationException();
+        }
+        if (!customers.existsById(customerId)) {
+            throw new CustomerNotFoundException(customerId);
+        }
+        long offset = (long) page * size;
+        if (offset > Integer.MAX_VALUE) {
+            long total = sales.countByCustomerId(customerId);
+            if (offset < total) {
+                throw new InvalidPaginationException();
+            }
+            int totalPages = (int) Math.min(Integer.MAX_VALUE, Math.ceilDiv(total, size));
+            return new CustomerSalePageResponse(List.of(), page, size, total, totalPages, true);
+        }
+
+        var result = sales.findByCustomerId(customerId, PageRequest.of(page, size));
+        var content = result.getContent().stream()
+                .map(sale -> new CustomerSalePageResponse.Item(sale.getId(), sale.getRegisteredAt(),
+                        sale.getTotal(), sale.getDebtId(), sale.getDueDate()))
+                .toList();
+        return new CustomerSalePageResponse(content, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages(), result.isLast());
     }
 
     private SaleResponse toResponse(SaleEntity sale) {
