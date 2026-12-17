@@ -99,6 +99,7 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 | POST | /api/customers | Registrar cliente |
 | GET | /api/customers/{customerId} | Consultar cliente |
 | GET | /api/customers/{customerId}/sales?page=0&size=20 | Consultar ventas a cuenta del cliente |
+| GET | /api/customers/{customerId}/account-movements | Consultar cuenta corriente |
 | GET | /api/customers/{customerId}/balance | Consultar saldo total del cliente |
 | POST | /api/debts | Registrar deuda |
 | GET | /api/debts/customer/{customerId} | Consultar deudas paginadas de un cliente |
@@ -196,6 +197,20 @@ total, ID de deuda y vencimiento. El orden es fecha descendente y, en caso de
 empate, ID descendente. Usa página 0 y tamaño 20 por defecto, con tamaños de 1
 a 100. Un cliente existente sin ventas recibe una página vacía.
 
+### Cuenta corriente
+
+`GET /api/customers/{customerId}/account-movements?page=0&size=20` devuelve
+movimientos paginados del cliente, con un tamaño de 1 a 100. Los cargos
+(`CHARGE`) y las anulaciones (`PAYMENT_CANCELLATION`) tienen importe positivo.
+Los cobros (`PAYMENT`) tienen importe negativo. Una venta a cuenta aparece
+como un solo cargo con su `saleId` y `debtId`. Los cobros anulados conservan
+su asiento y agregan la reversión con el mismo `paymentId`.
+
+Los movimientos más recientes aparecen primero. Las deudas históricas sin
+venta ni fecha de alta quedan al final con `occurredAt` nulo. V11 registra la
+fecha de las deudas nuevas. El saldo actual se consulta en
+`GET /api/customers/{customerId}/balance`.
+
 ## Acceso local
 
 Configurar JWT_SECRET con una clave aleatoria local (por ejemplo, generada con
@@ -236,7 +251,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene sesenta y nueve pruebas:
+La batería actual contiene setenta y una pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva

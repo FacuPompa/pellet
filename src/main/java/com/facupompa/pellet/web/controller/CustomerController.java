@@ -6,6 +6,8 @@ import com.facupompa.pellet.domain.dto.CustomerResponse;
 import com.facupompa.pellet.domain.service.CustomerService;
 import com.facupompa.pellet.domain.dto.CustomerSalePageResponse;
 import com.facupompa.pellet.domain.service.SaleService;
+import com.facupompa.pellet.domain.dto.AccountMovementPageResponse;
+import com.facupompa.pellet.domain.service.AccountMovementService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,7 +21,11 @@ public class CustomerController {
 
     private final SaleService saleService;
 
-    public CustomerController(CustomerService customerService, SaleService saleService) {
+    private final AccountMovementService accountMovements;
+
+    public CustomerController(CustomerService customerService, SaleService saleService,
+                              AccountMovementService accountMovements) {
+        this.accountMovements = accountMovements;
         this.saleService = saleService;
         this.customerService = customerService;
     }
@@ -36,6 +42,13 @@ public class CustomerController {
                                                   @RequestParam(defaultValue = "0") int page,
                                                   @RequestParam(defaultValue = "20") int size) {
         return saleService.findSalesByCustomerId(customerId, page, size);
+    }
+
+    @GetMapping("/{customerId}/account-movements")
+    AccountMovementPageResponse findAccountMovements(@PathVariable Long customerId,
+                                                      @RequestParam(defaultValue = "0") int page,
+                                                      @RequestParam(defaultValue = "20") int size) {
+        return accountMovements.findByCustomer(customerId, page, size);
     }
 
     @PostMapping

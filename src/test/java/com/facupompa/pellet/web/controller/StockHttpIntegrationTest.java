@@ -377,4 +377,69 @@ class StockHttpIntegrationTest {
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("customer-not-found"));
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void accountMovementsShowOneSaleChargeAndPreserveCancelledPayment() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        long customerId = customers.createCustomer(new CreateCustomerRequest("Cuenta corriente")).id();
+        long otherId = customers.createCustomer(new CreateCustomerRequest("Otra cuenta")).id();
+        var items = java.util.List.of(new CreateSaleRequest.Item(id, BigDecimal.valueOf(2)));
+        var sale = sales.registerSale(new CreateSaleRequest(null, customerId, null, items), adminName);
+        sales.registerSale(new CreateSaleRequest(null, otherId, null, items), adminName);
+
+        String payment = mvc.perform(post("/api/payments").header("Authorization", operator)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"debtId":%d,"amount":5,"paymentMethod":"CASH"}
+                                """.formatted(sale.debtId())))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Number paymentId = com.jayway.jsonpath.JsonPath.read(payment, "$.id");
+        mvc.perform(post("/api/payments/" + paymentId + "/cancel").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"reason":"Cobro duplicado"}
+                                """))
+                .andExpect(status().isOk());
+
+        entityManager.flush();
+        String path = "/api/customers/" + customerId + "/account-movements";
+        mvc.perform(get(path).param("size", "2").header("Authorization", operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].type").value("PAYMENT_CANCELLATION"))
+                .andExpect(jsonPath("$.content[0].amount").value(5))
+                .andExpect(jsonPath("$.content[0].paymentId").value(paymentId.intValue()))
+                .andExpect(jsonPath("$.content[1].type").value("PAYMENT"))
+                .andExpect(jsonPath("$.content[1].amount").value(-5));
+        mvc.perform(get(path).param("page", "1").param("size", "2").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].type").value("CHARGE"))
+                .andExpect(jsonPath("$.content[0].amount").value(20))
+                .andExpect(jsonPath("$.content[0].saleId").value(sale.id()))
+                .andExpect(jsonPath("$.last").value(true));
+        mvc.perform(get("/api/customers/" + customerId + "/balance").header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.remainingBalance").value(20));
+        assertEquals(6, stock.findProductStock(id).stockQuantity());
+    }
+
+    @Test
+    void accountMovementsHandleHistoricalDebtAndValidateQuery() throws Exception {
+        long customerId = customers.createCustomer(new CreateCustomerRequest("Cuenta histórica")).id();
+        entityManager.flush();
+        String path = "/api/customers/" + customerId + "/account-movements";
+        mvc.perform(get(path).header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+        entityManager.createNativeQuery("""
+                INSERT INTO debts(customer_id, description, original_amount, due_date, registered_at)
+                VALUES (:customer, 'Deuda anterior', 25, CURRENT_DATE, NULL)
+                """).setParameter("customer", customerId).executeUpdate();
+        mvc.perform(get(path).header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].type").value("CHARGE"))
+                .andExpect(jsonPath("$.content[0].occurredAt").doesNotExist())
+                .andExpect(jsonPath("$.content[0].amount").value(25));
+        mvc.perform(get(path).param("size", "101").header("Authorization", admin))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/customers/-1/account-movements").header("Authorization", admin))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+    }
 }
