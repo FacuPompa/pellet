@@ -31,6 +31,7 @@ class StockHttpIntegrationTest {
     @Autowired private WebApplicationContext context;
     @Autowired private ProductService products;
     @Autowired private CustomerService customers;
+    @Autowired private SaleService sales;
     @Autowired private StockService stock;
     @Autowired private StockMovementRepository movements;
     @Autowired private UserRepository users;
@@ -325,5 +326,55 @@ class StockHttpIntegrationTest {
                                 """.formatted(id)))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("customer-not-found"));
         assertFalse(movements.existsByProductId(id));
+    }
+
+    @Test
+    void customerSalesAreFilteredAndPaginatedWithStableOrder() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        long customerId = customers.createCustomer(new CreateCustomerRequest("Mayorista")).id();
+        long otherId = customers.createCustomer(new CreateCustomerRequest("Otro mayorista")).id();
+        var items = java.util.List.of(new CreateSaleRequest.Item(id, BigDecimal.ONE));
+        var due = java.time.LocalDate.of(2027, 1, 15);
+        var first = sales.registerSale(new CreateSaleRequest(null, customerId, due, items), adminName);
+        var second = sales.registerSale(new CreateSaleRequest(null, customerId, due, items), adminName);
+        sales.registerSale(new CreateSaleRequest(null, otherId, due, items), adminName);
+        sales.registerSale(new CreateSaleRequest(PaymentMethod.CASH, items), adminName);
+        entityManager.flush();
+        entityManager.createNativeQuery("UPDATE sales SET registered_at = :date WHERE id IN (:first, :second)")
+                .setParameter("date", java.time.Instant.parse("2026-12-17T12:00:00Z"))
+                .setParameter("first", first.id()).setParameter("second", second.id()).executeUpdate();
+        entityManager.clear();
+
+        String path = "/api/customers/" + customerId + "/sales";
+        mvc.perform(get(path).param("size", "1").header("Authorization", operator))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(second.id()))
+                .andExpect(jsonPath("$.content[0].debtId").value(second.debtId()))
+                .andExpect(jsonPath("$.content[0].total").value(10))
+                .andExpect(jsonPath("$.content[0].dueDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.last").value(false));
+        mvc.perform(get(path).param("page", "1").param("size", "1").header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(first.id()))
+                .andExpect(jsonPath("$.last").value(true));
+        mvc.perform(get(path).param("page", "2147483647").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void customerSalesDistinguishEmptyHistoryFromMissingCustomer() throws Exception {
+        long customerId = customers.createCustomer(new CreateCustomerRequest("Sin ventas")).id();
+        String path = "/api/customers/" + customerId + "/sales";
+        mvc.perform(get(path).header("Authorization", operator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.size").value(20)).andExpect(jsonPath("$.totalElements").value(0));
+        mvc.perform(get(path).param("size", "101").header("Authorization", admin))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("invalid-pagination"));
+        mvc.perform(get("/api/customers/-1/sales").header("Authorization", admin))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("customer-not-found"));
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
     }
 }

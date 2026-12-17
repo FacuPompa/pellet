@@ -98,6 +98,7 @@ Hibernate valida el esquema mediante ddl-auto=validate.
 | GET | /api/products?page=0&size=20 | Consultar catálogo paginado |
 | POST | /api/customers | Registrar cliente |
 | GET | /api/customers/{customerId} | Consultar cliente |
+| GET | /api/customers/{customerId}/sales?page=0&size=20 | Consultar ventas a cuenta del cliente |
 | GET | /api/customers/{customerId}/balance | Consultar saldo total del cliente |
 | POST | /api/debts | Registrar deuda |
 | GET | /api/debts/customer/{customerId} | Consultar deudas paginadas de un cliente |
@@ -189,6 +190,12 @@ predeterminado de las deudas. Se genera una deuda por el total y se devuelve su
 se consulta en `GET /api/debts/{debtId}/balance`. La deuda, la venta y las salidas
 de stock se guardan juntas. V10 incorpora el vínculo entre venta y deuda.
 
+El historial de ventas a cuenta de un cliente devuelve `content`, `page`, `size`,
+`totalElements`, `totalPages` y `last`. Cada fila incluye ID de venta, fecha,
+total, ID de deuda y vencimiento. El orden es fecha descendente y, en caso de
+empate, ID descendente. Usa página 0 y tamaño 20 por defecto, con tamaños de 1
+a 100. Un cliente existente sin ventas recibe una página vacía.
+
 ## Acceso local
 
 Configurar JWT_SECRET con una clave aleatoria local (por ejemplo, generada con
@@ -229,7 +236,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene sesenta y siete pruebas:
+La batería actual contiene sesenta y nueve pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
