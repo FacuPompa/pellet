@@ -300,6 +300,7 @@ class StockHttpIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.debtId").value(debtId));
         mvc.perform(post("/api/payments").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"debtId":%d,"amount":5,"paymentMethod":"CASH"}
@@ -388,6 +389,7 @@ class StockHttpIntegrationTest {
         sales.registerSale(new CreateSaleRequest(null, otherId, null, items), adminName);
 
         String payment = mvc.perform(post("/api/payments").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"debtId":%d,"amount":5,"paymentMethod":"CASH"}

@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -41,7 +42,7 @@ class PaymentCancellationIntegrationTest {
         debt = debts.save(new DebtEntity(customer, "Deuda de prueba", new BigDecimal("50000.25"),
                 LocalDate.of(2026, 12, 18)));
         payment = payments.save(new PaymentEntity(debt, new BigDecimal("10000.00"),
-                registeredAt, PaymentMethod.CASH, "operador"));
+                registeredAt, PaymentMethod.CASH, "operador", UUID.randomUUID()));
     }
 
     @Test
@@ -76,7 +77,7 @@ class PaymentCancellationIntegrationTest {
         DebtEntity otherDebt = debts.save(new DebtEntity(customer, "Otra deuda",
                 new BigDecimal("20000.00"), LocalDate.of(2026, 12, 18)));
         payments.save(new PaymentEntity(otherDebt, new BigDecimal("5000.00"),
-                registeredAt, PaymentMethod.BANK_TRANSFER, "operador"));
+                registeredAt, PaymentMethod.BANK_TRANSFER, "operador", UUID.randomUUID()));
         paymentService.cancelPayment(payment.getId(), new CancelPaymentRequest("Duplicado"), "admin");
         entityManager.flush();
         entityManager.clear();
@@ -94,7 +95,7 @@ class PaymentCancellationIntegrationTest {
     void newPaymentShouldUseBalanceRecoveredByCancellation() {
         paymentService.cancelPayment(payment.getId(), new CancelPaymentRequest("Duplicado"), "admin");
         PaymentResponse created = paymentService.registerPayment(new CreatePaymentRequest(
-                debt.getId(), new BigDecimal("45000.00"), PaymentMethod.CARD), "operador");
+                debt.getId(), new BigDecimal("45000.00"), PaymentMethod.CARD), "operador", UUID.randomUUID());
         entityManager.flush();
         entityManager.clear();
 
@@ -111,7 +112,7 @@ class PaymentCancellationIntegrationTest {
     void historyShouldKeepCancelledAndActivePaymentsInStableOrder() {
         // Igual fecha: el identificador debe desempatar.
         PaymentEntity second = payments.save(new PaymentEntity(debt, new BigDecimal("100.00"),
-                registeredAt, PaymentMethod.CARD, "operador"));
+                registeredAt, PaymentMethod.CARD, "operador", UUID.randomUUID()));
         paymentService.cancelPayment(payment.getId(), new CancelPaymentRequest("Duplicado"), "admin");
         entityManager.flush();
         entityManager.clear();

@@ -170,7 +170,30 @@ contenido vacío; inexistente404 y parámetros inválidos400. Es una consulta de
 solo lectura y no altera existencias.
 
 Esto no aporta idempotencia: reenviar una entrada puede registrarla nuevamente.
-La protección de stock tampoco modifica los límites de concurrencia de cobros.
+
+### Cobros simultáneos y reintentos
+
+El registro y la anulación bloquean la fila de la deuda hasta confirmar o
+revertir la transacción. El segundo cobro sobre esa deuda calcula el saldo
+después de obtener el bloqueo. Una anulación también lee el cobro después de
+bloquear la deuda, para conservar el motivo, la fecha y el autor de la primera
+anulación. Las deudas distintas pueden procesarse en paralelo.
+
+Un cobro superior al saldo devuelve 409 (`payment-exceeds-balance`) y una
+segunda anulación devuelve 409 (`payment-already-cancelled`). Ante un fallo de
+bloqueo pesimista en cobranzas se responde 409 (`payment-update-conflict`).
+
+`POST /api/payments` exige el encabezado `Idempotency-Key` con un UUID nuevo
+por cada cobro intencional. Si falta o tiene un formato inválido, devuelve 400.
+Si se corta la conexión, repetí la solicitud con **la misma clave**. La API
+devuelve 201 con el ID, importe, fecha y autor originales, incluso si la deuda
+ya quedó saldada o el cobro se anuló. El reenvío no reactiva el cobro.
+
+Cambiar la deuda, el importe, el medio de pago o el usuario con una clave ya
+registrada devuelve 409 (`idempotency-key-conflict`). Dos cobros legítimos por
+el mismo importe necesitan claves distintas. Un intento rechazado no reserva
+la clave. V12 garantiza la unicidad en PostgreSQL y conserva sin clave los
+cobros anteriores. La protección de reenvíos se aplica al alta de cobros.
 
 ### Ventas
 
@@ -251,7 +274,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene setenta y una pruebas:
+La batería actual contiene ochenta y cuatro pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -275,8 +298,8 @@ La batería actual contiene setenta y una pruebas:
   conservación de código, stock y datos del alta. No simulan dos altas simultáneas.
 - Dos pruebas unitarias del servicio: normalización/guardado y rechazo previo
   de código existente.
-- Dos pruebas MVC del handler: la restricción única del código responde409,
-  incluso envuelta en otras causas; otro fallo de integridad responde500 con
+- Tres pruebas MVC del handler verifican el 409 por código de producto o clave
+  de cobro duplicados. Otro fallo de integridad responde 500 con
   mensaje genérico y sin detalles internos.
 
 - Cuatro pruebas unitarias de stock: suma/resta, compensación, cero exacto,
@@ -292,10 +315,16 @@ La batería actual contiene setenta y una pruebas:
 - Seis pruebas de ventas: precio histórico, validaciones, cobro parcial y
   rollback de ventas al contado y a cuenta con varios productos.
 
+- Tres pruebas HTTP de cobros verifican claves inválidas, reenvíos, dos pagos
+  iguales con claves distintas y conflictos por datos o usuario.
+- Nueve pruebas de cobranzas en PostgreSQL cubren reintentos simultáneos,
+  conflictos entre deudas, anulaciones y reutilización tras un rechazo. Las pruebas
+  con transacciones independientes verifican cobros simultáneos, doble anulación y los dos órdenes de un cobro
+  frente a una anulación. Comprueban la espera del bloqueo mediante `pg_blocking_pids`.
+
 Las pruebas de integración crean sus propios datos y revierten sus transacciones
 al terminar. Las pruebas de concurrencia usan fixtures comprometidos y los
-eliminan al finalizar. La concurrencia cubierta corresponde al stock y edición
-de productos; no representa cobertura completa de la API ni de cobranzas.
+eliminan al finalizar. La cobertura concurrente abarca existencias, edición de productos y cobros por deuda.
 Los contratos HTTP y las validaciones de entrada también se comprobaron manualmente
 con Postman y DataGrip.
 
@@ -310,11 +339,10 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 ## Próximos pasos y límites actuales
 
 - Ampliar las pruebas automatizadas de las reglas de negocio.
-- Trabajar idempotencia y conflictos entre operaciones simultáneas.
+- Extender la protección contra reenvíos a ventas y movimientos manuales de stock.
 
 El control de acceso actual está configurado para el perfil dev.
-La implementación actual no incorpora protección frente a
-cobros concurrentes o reenvíos duplicados. Los cobros anulados se excluyen del
+Los cobros anulados se excluyen del
 cálculo de saldos y del saldo disponible al registrar nuevos cobros. No se contemplan saldos a favor ni reparto entre deudas.
 
 Este README se actualizará con cada funcionalidad completada y verificada,
