@@ -220,7 +220,7 @@ class StockIntegrationTest {
             var request = new CreateSaleRequest(onAccount ? null : PaymentMethod.CASH, customerId, null,
                     List.of(new CreateSaleRequest.Item(otherId, BigDecimal.ONE),
                             new CreateSaleRequest.Item(productId, BigDecimal.valueOf(2))));
-            assertThrows(InsufficientStockException.class, () -> sales.registerSale(request, actor));
+            assertThrows(InsufficientStockException.class, () -> sales.registerSale(request, actor, UUID.randomUUID()));
             assertEquals(10, service.findProductStock(productId).stockQuantity());
             assertEquals(0, service.findProductStock(otherId).stockQuantity());
             assertEquals(1, count());

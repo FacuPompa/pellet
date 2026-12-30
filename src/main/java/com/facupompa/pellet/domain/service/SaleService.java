@@ -1,29 +1,34 @@
 package com.facupompa.pellet.domain.service;
 
+import com.facupompa.pellet.domain.dto.CreateDebtRequest;
 import com.facupompa.pellet.domain.dto.CreateSaleRequest;
 import com.facupompa.pellet.domain.dto.CustomerSalePageResponse;
+import com.facupompa.pellet.domain.dto.SaleResponse;
 import com.facupompa.pellet.domain.exception.CustomerNotFoundException;
 import com.facupompa.pellet.domain.exception.InvalidPaginationException;
-import com.facupompa.pellet.persistence.repository.CustomerRepository;
-import org.springframework.data.domain.PageRequest;
-import java.util.List;
-import com.facupompa.pellet.domain.dto.CreateDebtRequest;
-import com.facupompa.pellet.persistence.repository.DebtRepository;
-import java.math.BigDecimal;
-import com.facupompa.pellet.domain.dto.SaleResponse;
 import com.facupompa.pellet.domain.exception.ProductNotFoundException;
+import com.facupompa.pellet.domain.exception.SaleKeyConflictException;
 import com.facupompa.pellet.persistence.entity.ProductEntity;
 import com.facupompa.pellet.persistence.entity.SaleEntity;
+import com.facupompa.pellet.persistence.repository.CustomerRepository;
+import com.facupompa.pellet.persistence.repository.DebtRepository;
 import com.facupompa.pellet.persistence.repository.ProductRepository;
 import com.facupompa.pellet.persistence.repository.SaleRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.UUID;
 
 @Service
 public class SaleService {
@@ -48,7 +53,7 @@ public class SaleService {
     }
 
     @Transactional
-    public SaleResponse registerSale(CreateSaleRequest request, String username) {
+    public SaleResponse registerSale(CreateSaleRequest request, String username, UUID key) {
         boolean onAccount = request.customerId() != null;
         if (onAccount == (request.paymentMethod() != null) || (!onAccount && request.dueDate() != null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -61,7 +66,15 @@ public class SaleService {
             }
         }
 
-        SaleEntity sale = new SaleEntity(request.paymentMethod(), Instant.now(), username);
+        // Esperar al commit del primer intento antes de consultar stock o crear una deuda.
+        sales.lockSaleKey(key);
+        var existing = sales.findByIdempotencyKey(key);
+        if (existing.isPresent()) {
+            return replay(existing.get(), request, username, quantities);
+        }
+
+        SaleEntity sale = new SaleEntity(request.paymentMethod(), Instant.now().truncatedTo(ChronoUnit.MICROS),
+                username, key, request.dueDate());
         Map<ProductEntity, Integer> lockedProducts = new LinkedHashMap<>();
         for (var entry : quantities.entrySet()) {
             Long productId = entry.getKey();
@@ -116,6 +129,25 @@ public class SaleService {
                 .toList();
         return new CustomerSalePageResponse(content, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages(), result.isLast());
+    }
+
+    private SaleResponse replay(SaleEntity sale, CreateSaleRequest request, String username,
+                                Map<Long, Integer> quantities) {
+        var debt = sale.getDebt();
+        Long customerId = debt == null ? null : debt.getCustomer().getId();
+        if (!sale.getRegisteredBy().equals(username)
+                || sale.getPaymentMethod() != request.paymentMethod()
+                || !Objects.equals(customerId, request.customerId())
+                || !Objects.equals(sale.getRequestedDueDate(), request.dueDate())
+                || sale.getItems().size() != quantities.size()) {
+            throw new SaleKeyConflictException();
+        }
+        for (var item : sale.getItems()) {
+            if (!Objects.equals(quantities.get(item.getProductId()), item.getQuantity())) {
+                throw new SaleKeyConflictException();
+            }
+        }
+        return toResponse(sale);
     }
 
     private SaleResponse toResponse(SaleEntity sale) {

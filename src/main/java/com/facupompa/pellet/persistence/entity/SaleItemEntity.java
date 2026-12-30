@@ -40,7 +40,7 @@ public class SaleItemEntity {
         this.productCode = product.getCode();
         this.productName = product.getName();
         this.quantity = quantity;
-        this.unitPrice = product.getPrice();
+        this.unitPrice = product.getPrice().setScale(2);
     }
 
     public BigDecimal getSubtotal() {

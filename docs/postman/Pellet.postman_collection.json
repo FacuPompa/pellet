@@ -4044,6 +4044,260 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "07 - Reenvíos de ventas",
+      "item": [
+        {
+          "name": "Preparar 5 unidades para la venta - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock-movements",
+            "description": "Ejecutar una vez sobre el producto activo que quedó en cero al terminar la carpeta 06.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ENTRY\",\n  \"quantity\": 5,\n  \"reason\": \"Prueba Postman de existencias\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"adminToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Entrada registrada\", () => { pm.response.to.have.status(201); pm.expect(pm.response.json().resultingStock).to.eql(5); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Registrar venta de dos unidades - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{saleKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/sales",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"paymentMethod\":\"CASH\",\"items\":[{\"productId\":{{stockProductId}},\"quantity\":2}]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }",
+                  "pm.environment.unset(\"saleId\");",
+                  "pm.environment.set(\"saleKey\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Venta creada\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.environment.set(\"saleId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Reenviar la misma venta - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{saleKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/sales",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"paymentMethod\":\"CASH\",\"items\":[{\"productId\":{{stockProductId}},\"quantity\":2}]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\", \"saleKey\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Misma venta\", () => { pm.response.to.have.status(201); pm.expect(String(pm.response.json().id)).to.eql(pm.environment.get(\"saleId\")); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Cambiar cantidad con la misma clave - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{saleKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/sales",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"paymentMethod\":\"CASH\",\"items\":[{\"productId\":{{stockProductId}},\"quantity\":1}]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\", \"saleKey\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Clave en conflicto\", () => { pm.response.to.have.status(409); pm.expect(pm.response.json().code).to.eql(\"idempotency-key-conflict\"); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Verificar una sola salida de dos unidades - 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/products/{{stockProductId}}/stock",
+            "description": "Deben quedar tres unidades después del alta, el reenvío y el conflicto.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{operatorToken}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"stockProductId\"];",
+                  "if (required.some(k => !pm.environment.get(k))) { console.warn(\"Faltan variables: \" + required.join(\", \")); pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.test(\"Existencias\", function () { pm.expect(pm.response.json().stockQuantity).to.eql(3); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
     }
   ]
 }

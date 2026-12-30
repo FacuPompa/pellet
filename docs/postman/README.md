@@ -2,7 +2,7 @@
 
 Colección del alcance actual: autenticación, clientes, deudas, cobros/anulaciones
 con historial y autoría, alta/consulta/edición/desactivación del catálogo y movimientos básicos de stock.
-Incluye historial paginado de stock; no incluye ventas.
+Incluye historial paginado de stock; incluye una prueba de reenvío de ventas al contado.
 
 ## Importar y preparar
 
@@ -49,12 +49,19 @@ una iteración y ejecución secuencial, sin datos externos:
    errores y permisos. El historial final tiene5 movimientos. No ejecuta
    movimientos sobre el producto del catálogo.
 
+7. **Reenvíos de ventas:** con el producto activo en cero de la carpeta 06,
+   ingresá 5 unidades y vendé 2. El alta genera `saleKey` y guarda `saleId`.
+   «Reenviar la misma venta» reutiliza la clave y verifica el ID original.
+   Cambiar la cantidad con la misma clave da 409. Deben quedar 3 unidades.
+   Si se corta la conexión, conservá la clave y usá la petición de reenvío.
+   Ejecutar el alta nuevamente genera otra clave y puede registrar otra venta.
+
 Las peticiones incluyen tests del estado HTTP y, cuando corresponde, del código
 ApiError, metadatos o autoría. Los resultados aparecen en Test Results.
 
 **El recorrido modifica la base seleccionada:** crea un cliente, una deuda,
 un cobro que después anula, un producto de catálogo y otro producto con
-movimientos de stock. No elimina registros ni hace rollback.
+movimientos de stock y una venta al contado. No elimina registros ni hace rollback.
 Usar una base local de prueba. Cada repetición agrega datos nuevos; no es una
 prueba de carga ni una colección idempotente.
 

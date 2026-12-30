@@ -193,7 +193,7 @@ Cambiar la deuda, el importe, el medio de pago o el usuario con una clave ya
 registrada devuelve 409 (`idempotency-key-conflict`). Dos cobros legítimos por
 el mismo importe necesitan claves distintas. Un intento rechazado no reserva
 la clave. V12 garantiza la unicidad en PostgreSQL y conserva sin clave los
-cobros anteriores. La protección de reenvíos se aplica al alta de cobros.
+cobros anteriores. Los cobros y las ventas tienen claves independientes.
 
 ### Ventas
 
@@ -202,6 +202,24 @@ su detalle con `GET /api/sales/{saleId}`. El alta recibe `paymentMethod`
 (`CASH`, `BANK_TRANSFER` o `CARD`) e `items`, una lista de 1 a 100 renglones con
 `productId` y `quantity`. La cantidad es un entero positivo y cada producto
 aparece una sola vez. La API registra el medio de pago informado.
+
+**Reintentos de venta.** Para `POST /api/sales` es obligatorio enviar
+`Idempotency-Key` con un UUID distinto por cada venta nueva. Sin clave o con un
+formato inválido se responde 400. Guardá la clave antes de enviar la solicitud.
+Si se pierde la respuesta, repetí el pedido con esa misma clave y el mismo usuario.
+Recibís 201 con la venta original (incluidos precio, fecha y deuda, si corresponde).
+El orden de los renglones puede cambiar. El reintento funciona incluso si el
+producto ya se agotó o cambió de precio.
+
+Si cambia el usuario, medio de pago, cliente, vencimiento solicitado, producto o
+cantidad, la misma clave devuelve 409 (`idempotency-key-conflict`). Omitir el
+vencimiento es distinto de indicar una fecha explícita. Dos compras iguales
+con claves distintas son ventas independientes.
+
+PostgreSQL serializa los intentos con la misma clave hasta que termina la
+transacción. Si falla el alta se revierte todo y la clave queda libre. V13
+agrega la clave única y el vencimiento solicitado a las ventas. Las anteriores
+se pueden seguir consultando y carecen de clave para reintentos.
 
 El servidor calcula el total y conserva el código, nombre y precio unitario de
 cada renglón. La venta registra fecha y operador. Si falta stock o hay un producto
@@ -274,7 +292,7 @@ registros en la base de prueba; no hace rollback ni sustituye los tests Gradle.
 Con PostgreSQL local iniciado y las variables del perfil dev disponibles,
 ejecutar `./gradlew test --rerun-tasks`.
 
-La batería actual contiene ochenta y cuatro pruebas:
+La batería actual contiene noventa y una pruebas:
 
 - Una prueba de carga del contexto de Spring.
 - Tres pruebas unitarias de PaymentEntity: cobro vigente, anulación que conserva
@@ -312,6 +330,10 @@ La batería actual contiene ochenta y cuatro pruebas:
   paginado, vacío, extremos de página, orden estable con fechas iguales, filtro
   por producto, contenido histórico, lectura de inactivos y ausencia de cambios.
 
+- Cuatro pruebas HTTP de reenvíos de ventas cubren el encabezado, conflictos,
+  precios históricos, cambios de usuario, orden de productos y vencimiento.
+- Tres pruebas de ventas con PostgreSQL verifican reenvíos simultáneos,
+  conflictos con productos distintos y reintento tras revertir por falta de stock.
 - Seis pruebas de ventas: precio histórico, validaciones, cobro parcial y
   rollback de ventas al contado y a cuenta con varios productos.
 
@@ -339,7 +361,7 @@ independiente de la clave local. Todavía no hay despliegue automático (CD).
 ## Próximos pasos y límites actuales
 
 - Ampliar las pruebas automatizadas de las reglas de negocio.
-- Extender la protección contra reenvíos a ventas y movimientos manuales de stock.
+- Extender la protección contra reenvíos a movimientos manuales de stock.
 
 El control de acceso actual está configurado para el perfil dev.
 Los cobros anulados se excluyen del
