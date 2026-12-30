@@ -83,6 +83,12 @@ public class RestExceptionHandler {
                 .body(new ApiError("idempotency-key-conflict", exception.getMessage()));
     }
 
+    @ExceptionHandler(SaleKeyConflictException.class)
+    ResponseEntity<ApiError> handleSaleKeyConflict(SaleKeyConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError("idempotency-key-conflict", exception.getMessage()));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
@@ -92,6 +98,9 @@ public class RestExceptionHandler {
             // Dos deudas distintas no comparten bloqueo y pueden competir por la misma clave.
             if ("uq_payments_idempotency_key".equals(violation.getConstraintName())) {
                 return handlePaymentKeyConflict(new PaymentKeyConflictException());
+            }
+            if ("uq_sales_idempotency_key".equals(violation.getConstraintName())) {
+                return handleSaleKeyConflict(new SaleKeyConflictException());
             }
             if ("uq_products_code".equals(violation.getConstraintName())) {
                 return ResponseEntity.status(HttpStatus.CONFLICT)

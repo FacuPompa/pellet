@@ -7,6 +7,9 @@ import com.facupompa.pellet.web.security.CurrentUserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/sales")
@@ -21,8 +24,12 @@ public class SaleController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    SaleResponse registerSale(@Valid @RequestBody CreateSaleRequest request) {
-        return sales.registerSale(request, currentUser.getUsername());
+    SaleResponse registerSale(@Valid @RequestBody CreateSaleRequest request,
+                              @RequestHeader("Idempotency-Key") String key) {
+        if (!key.matches("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key debe ser un UUID");
+        }
+        return sales.registerSale(request, currentUser.getUsername(), UUID.fromString(key));
     }
 
     @GetMapping("/{saleId}")

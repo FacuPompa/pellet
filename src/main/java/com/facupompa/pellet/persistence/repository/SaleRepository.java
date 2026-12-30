@@ -7,7 +7,18 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
+import java.util.UUID;
+
 public interface SaleRepository extends JpaRepository<SaleEntity, Long> {
+    // Se libera al confirmar o revertir. Dos claves que compartan el bloqueo
+    // se distinguen por el UUID completo en la consulta posterior.
+    @Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(cast(:key as text), 0))",
+            nativeQuery = true)
+    int lockSaleKey(@Param("key") UUID key);
+
+    Optional<SaleEntity> findByIdempotencyKey(UUID key);
+
     @Query("""
             select s.id as id, s.registeredAt as registeredAt, s.total as total,
                    d.id as debtId, d.dueDate as dueDate

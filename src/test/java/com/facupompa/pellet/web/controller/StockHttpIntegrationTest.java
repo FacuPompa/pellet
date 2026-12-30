@@ -6,6 +6,7 @@ import com.facupompa.pellet.domain.service.*;
 import com.facupompa.pellet.persistence.entity.UserEntity;
 import com.facupompa.pellet.persistence.repository.*;
 import com.facupompa.pellet.web.security.JsonWebTokenUtils;
+import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -231,10 +233,88 @@ class StockHttpIntegrationTest {
     }
 
 
+    private ResultActions sell(String token, String key, String body) throws Exception {
+        var request = post("/api/sales").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+        if (key != null) request.header("Idempotency-Key", key);
+        return mvc.perform(request);
+    }
+
+    private String cashSale(int quantity) {
+        return """
+                {"paymentMethod":"CASH","items":[{"productId":%d,"quantity":%d}]}
+                """.formatted(id, quantity);
+    }
+
+    @Test
+    void saleRequiresValidKey() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        sell(operator, null, cashSale(2)).andExpect(status().isBadRequest());
+        sell(operator, "1-2-3-4-5", cashSale(2)).andExpect(status().isBadRequest());
+        assertEquals(10, stock.findProductStock(id).stockQuantity());
+    }
+
+    @Test
+    void retryReturnsHistoricalCashSaleEvenAfterPriceChangeAndDeactivation() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        String key = UUID.randomUUID().toString();
+        String original = sell(operator, key, cashSale(2)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        products.updateProduct(id, new UpdateProductRequest("Nuevo nombre", new BigDecimal("25"), false));
+        entityManager.flush();
+        entityManager.clear();
+        sell(operator, key, cashSale(2)).andExpect(status().isCreated()).andExpect(content().string(original));
+        assertEquals(8, stock.findProductStock(id).stockQuantity());
+        assertEquals(2, movements.countByProductId(id));
+    }
+
+    @Test
+    void differentKeyAllowsNewSaleButReusingKeyRequiresSameActorAndDetails() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        String key = UUID.randomUUID().toString();
+        sell(operator, key, cashSale(2)).andExpect(status().isCreated());
+        sell(operator, key, cashSale(3)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("idempotency-key-conflict"));
+        sell(operator, key, cashSale(2).replace("CASH", "CARD")).andExpect(status().isConflict());
+        sell(admin, key, cashSale(2)).andExpect(status().isConflict());
+        sell(operator, UUID.randomUUID().toString(), cashSale(2)).andExpect(status().isCreated());
+        assertEquals(6, stock.findProductStock(id).stockQuantity());
+        assertEquals(3, movements.countByProductId(id));
+    }
+
+    @Test
+    void onAccountRetryIgnoresLineOrderButChecksCustomerAndRequestedDueDate() throws Exception {
+        postMovement("ENTRY", "10", 201, null);
+        long other = products.createProduct(new CreateProductRequest("OT-" + UUID.randomUUID(),
+                "Otro", BigDecimal.ONE), adminName).id();
+        stock.registerMovement(other, new CreateStockMovementRequest(StockMovementType.ENTRY,
+                BigDecimal.ONE, "Prueba"), adminName);
+        long customer = customers.createCustomer(new CreateCustomerRequest("Cliente reenvío")).id();
+        long another = customers.createCustomer(new CreateCustomerRequest("Otro cliente")).id();
+        String key = UUID.randomUUID().toString();
+        String body = """
+                {"customerId":%d,"items":[{"productId":%d,"quantity":1},{"productId":%d,"quantity":1}]}
+                """;
+        String original = sell(operator, key, body.formatted(customer, id, other)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.debtId").isNumber()).andReturn().getResponse().getContentAsString();
+        entityManager.flush();
+        entityManager.clear();
+        sell(operator, key, body.formatted(customer, other, id)).andExpect(status().isCreated())
+                .andExpect(content().string(original));
+        sell(operator, key, body.formatted(another, id, other)).andExpect(status().isConflict());
+        String due = JsonPath.read(original, "$.dueDate");
+        sell(operator, key, body.formatted(customer, id, other)
+                .replace("\"items\"", "\"dueDate\":\"" + due + "\",\"items\"")).andExpect(status().isConflict());
+        assertEquals(9, stock.findProductStock(id).stockQuantity());
+        assertEquals(0, stock.findProductStock(other).stockQuantity());
+        assertEquals(2, movements.countByProductId(other));
+    }
+
     @Test
     void operatorCanSellAndReadHistoricalPriceAndLinkedStockMovement() throws Exception {
         postMovement("ENTRY", "10", 201, null);
         mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"paymentMethod":"CASH","items":[{"productId":%d,"quantity":2}]}
@@ -268,6 +348,7 @@ class StockHttpIntegrationTest {
                 [{"productId":%d,"quantity":1},{"productId":%d,"quantity":1}]
                 """.formatted(id, id)}) {
             mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"paymentMethod":"CASH","items":%s}
@@ -282,6 +363,7 @@ class StockHttpIntegrationTest {
         postMovement("ENTRY", "10", 201, null);
         long customerId = customers.createCustomer(new CreateCustomerRequest("Mayorista de prueba")).id();
         String response = mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerId":%d,"dueDate":"2027-01-15","items":[{"productId":%d,"quantity":2}]}
@@ -292,8 +374,8 @@ class StockHttpIntegrationTest {
                 .andExpect(jsonPath("$.dueDate").value("2027-01-15"))
                 .andExpect(jsonPath("$.total").value(20))
                 .andReturn().getResponse().getContentAsString();
-        long saleId = ((Number) com.jayway.jsonpath.JsonPath.read(response, "$.id")).longValue();
-        long debtId = ((Number) com.jayway.jsonpath.JsonPath.read(response, "$.debtId")).longValue();
+        long saleId = ((Number) JsonPath.read(response, "$.id")).longValue();
+        long debtId = ((Number) JsonPath.read(response, "$.debtId")).longValue();
         entityManager.flush();
         entityManager.clear();
         mvc.perform(get("/api/sales/" + saleId).header("Authorization", operator))
@@ -317,11 +399,14 @@ class StockHttpIntegrationTest {
         for (String fields : new String[]{"", "\"customerId\":1,\"paymentMethod\":\"CASH\",",
                 "\"paymentMethod\":\"CASH\",\"dueDate\":\"2027-01-15\","}) {
             mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{%s\"items\":[{\"productId\":%d,\"quantity\":1}]}".formatted(fields, id)))
                     .andExpect(status().isBadRequest());
         }
-        mvc.perform(post("/api/sales").header("Authorization", operator).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/sales").header("Authorization", operator)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"customerId":9223372036854775807,"items":[{"productId":%d,"quantity":1}]}
                                 """.formatted(id)))
@@ -336,10 +421,10 @@ class StockHttpIntegrationTest {
         long otherId = customers.createCustomer(new CreateCustomerRequest("Otro mayorista")).id();
         var items = java.util.List.of(new CreateSaleRequest.Item(id, BigDecimal.ONE));
         var due = java.time.LocalDate.of(2027, 1, 15);
-        var first = sales.registerSale(new CreateSaleRequest(null, customerId, due, items), adminName);
-        var second = sales.registerSale(new CreateSaleRequest(null, customerId, due, items), adminName);
-        sales.registerSale(new CreateSaleRequest(null, otherId, due, items), adminName);
-        sales.registerSale(new CreateSaleRequest(PaymentMethod.CASH, items), adminName);
+        var first = sales.registerSale(new CreateSaleRequest(null, customerId, due, items), adminName, UUID.randomUUID());
+        var second = sales.registerSale(new CreateSaleRequest(null, customerId, due, items), adminName, UUID.randomUUID());
+        sales.registerSale(new CreateSaleRequest(null, otherId, due, items), adminName, UUID.randomUUID());
+        sales.registerSale(new CreateSaleRequest(PaymentMethod.CASH, items), adminName, UUID.randomUUID());
         entityManager.flush();
         entityManager.createNativeQuery("UPDATE sales SET registered_at = :date WHERE id IN (:first, :second)")
                 .setParameter("date", java.time.Instant.parse("2026-12-17T12:00:00Z"))
@@ -385,8 +470,8 @@ class StockHttpIntegrationTest {
         long customerId = customers.createCustomer(new CreateCustomerRequest("Cuenta corriente")).id();
         long otherId = customers.createCustomer(new CreateCustomerRequest("Otra cuenta")).id();
         var items = java.util.List.of(new CreateSaleRequest.Item(id, BigDecimal.valueOf(2)));
-        var sale = sales.registerSale(new CreateSaleRequest(null, customerId, null, items), adminName);
-        sales.registerSale(new CreateSaleRequest(null, otherId, null, items), adminName);
+        var sale = sales.registerSale(new CreateSaleRequest(null, customerId, null, items), adminName, UUID.randomUUID());
+        sales.registerSale(new CreateSaleRequest(null, otherId, null, items), adminName, UUID.randomUUID());
 
         String payment = mvc.perform(post("/api/payments").header("Authorization", operator)
                         .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -395,7 +480,7 @@ class StockHttpIntegrationTest {
                                 {"debtId":%d,"amount":5,"paymentMethod":"CASH"}
                                 """.formatted(sale.debtId())))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        Number paymentId = com.jayway.jsonpath.JsonPath.read(payment, "$.id");
+        Number paymentId = JsonPath.read(payment, "$.id");
         mvc.perform(post("/api/payments/" + paymentId + "/cancel").header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"reason":"Cobro duplicado"}
