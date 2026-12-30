@@ -5,6 +5,7 @@ import com.facupompa.pellet.domain.model.PaymentMethod;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -18,7 +19,7 @@ class PaymentEntityTest {
         CustomerEntity customer = new CustomerEntity("Cliente de prueba");
         DebtEntity debt = new DebtEntity(customer, "Deuda de prueba",
                 new BigDecimal("50000.00"), LocalDate.of(2026, 12, 18));
-        return new PaymentEntity(debt, new BigDecimal("10000.00"), registeredAt, PaymentMethod.CASH, "operador");
+        return new PaymentEntity(debt, new BigDecimal("10000.00"), registeredAt, PaymentMethod.CASH, "operador", UUID.randomUUID());
     }
 
     @Test

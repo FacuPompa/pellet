@@ -3,6 +3,7 @@ package com.facupompa.pellet.domain.service;
 import com.facupompa.pellet.domain.dto.*;
 import com.facupompa.pellet.domain.exception.DebtNotFoundException;
 import com.facupompa.pellet.domain.exception.PaymentExceedsBalanceException;
+import com.facupompa.pellet.domain.exception.PaymentKeyConflictException;
 import com.facupompa.pellet.domain.exception.PaymentNotFoundException;
 import com.facupompa.pellet.persistence.entity.DebtEntity;
 import com.facupompa.pellet.persistence.entity.PaymentEntity;
@@ -13,8 +14,10 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class PaymentService {
@@ -28,10 +31,21 @@ public class PaymentService {
     }
 
     @Transactional
-    public PaymentResponse registerPayment(CreatePaymentRequest request, String registeredBy) {
-        DebtEntity debt = debtRepository.findById(request.debtId()).orElseThrow(() -> {
-            return new DebtNotFoundException(request.debtId());
-        });
+    public PaymentResponse registerPayment(CreatePaymentRequest request, String registeredBy, UUID key) {
+        DebtEntity debt = lockDebt(request.debtId());
+
+        // El reintento debe devolver el alta original incluso si ya se saldó la deuda.
+        var previous = paymentRepository.findByIdempotencyKey(key);
+        if (previous.isPresent()) {
+            PaymentEntity payment = previous.get();
+            if (!registeredBy.equals(payment.getRegisteredBy())
+                    || !request.debtId().equals(payment.getDebt().getId())
+                    || request.amount().compareTo(payment.getAmount()) != 0
+                    || request.paymentMethod() != payment.getPaymentMethod()) {
+                throw new PaymentKeyConflictException();
+            }
+            return toResponse(payment);
+        }
 
         List<PaymentEntity> payments = paymentRepository.findAllByDebtId(debt.getId());
         BigDecimal totalPaid = BigDecimal.ZERO;
@@ -48,19 +62,26 @@ public class PaymentService {
             throw new PaymentExceedsBalanceException();
         }
         PaymentEntity payment = new PaymentEntity(
-                debt, request.amount(), Instant.now(), request.paymentMethod(), registeredBy
+                debt, request.amount().setScale(2), Instant.now().truncatedTo(ChronoUnit.MICROS),
+                request.paymentMethod(), registeredBy, key
         );
 
-        PaymentEntity savedPayment = paymentRepository.save(payment);
+        return toResponse(paymentRepository.save(payment));
+    }
 
-        return new PaymentResponse(savedPayment.getId(), savedPayment.getDebt().getId(), savedPayment.getAmount(), savedPayment.getPaymentMethod(), savedPayment.getRegisteredAt(), savedPayment.getRegisteredBy());
+    private PaymentResponse toResponse(PaymentEntity payment) {
+        return new PaymentResponse(payment.getId(), payment.getDebt().getId(), payment.getAmount(),
+                payment.getPaymentMethod(), payment.getRegisteredAt(), payment.getRegisteredBy());
     }
 
     @Transactional
     public CancelPaymentResponse cancelPayment(Long paymentId, CancelPaymentRequest request, String cancelledBy) {
-        PaymentEntity payment = paymentRepository.findById(paymentId).orElseThrow(() -> {
-            return new PaymentNotFoundException(paymentId);
-        });
+        // Leer solo el ID evita cargar una versión del cobro anterior a la espera del bloqueo.
+        Long debtId = paymentRepository.findDebtIdByPaymentId(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException(paymentId));
+        lockDebt(debtId);
+        PaymentEntity payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException(paymentId));
 
         payment.cancel(request.reason(), Instant.now(), cancelledBy);
 
@@ -72,6 +93,11 @@ public class PaymentService {
                 payment.getCancellationReason(),
                 payment.getCancelledBy()
         );
+    }
+
+    private DebtEntity lockDebt(Long debtId) {
+        return debtRepository.findByIdForUpdate(debtId)
+                .orElseThrow(() -> new DebtNotFoundException(debtId));
     }
 
     @Transactional(readOnly = true)

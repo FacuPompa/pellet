@@ -33,6 +33,17 @@ class RestExceptionHandlerTest {
     }
 
     @Test
+    void concurrentKeyCollisionAcrossDebtsReturns409() throws Exception {
+        var violation = new ConstraintViolationException("duplicate", new SQLException("duplicate", "23505"),
+                "uq_payments_idempotency_key");
+        MockMvcBuilders.standaloneSetup(new FailingController(
+                        new DataIntegrityViolationException("save failed", violation)))
+                .setControllerAdvice(new RestExceptionHandler()).build()
+                .perform(get("/failure")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("idempotency-key-conflict"));
+    }
+
+    @Test
     void otherConstraintsReturn500WithoutLeakingDatabaseDetails() throws Exception {
         var violation = new ConstraintViolationException("private SQL details", new SQLException("private SQL"),
                 "another_constraint");

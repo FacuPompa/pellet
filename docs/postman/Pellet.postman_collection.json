@@ -809,6 +809,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
               }
             ],
             "url": "{{baseUrl}}/api/payments",
@@ -841,6 +845,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.environment.unset(\"paymentId\");",
+                  "pm.environment.set(\"paymentKey\", pm.variables.replaceIn(\"{{$guid}}\"));",
                   "const required = [\"operatorToken\", \"debtId\"];",
                   "if (required.some(key => !pm.environment.get(key))) {",
                   "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
@@ -863,6 +868,132 @@
           ]
         },
         {
+          "name": "Reenviar el mismo cobro - 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "Reutiliza la clave del alta anterior y comprueba que se recupere el mismo ID.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{debtId}}, \"amount\": 1000.00, \"paymentMethod\": \"CASH\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"debtId\", \"paymentKey\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Mismo cobro\", function () { pm.expect(String(pm.response.json().id)).to.eql(pm.environment.get(\"paymentId\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reutilizar clave con otro importe - 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{paymentKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments",
+            "description": "El importe cambia con la misma clave. Se espera un conflicto.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{operatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"debtId\": {{debtId}}, \"amount\": 1001.00, \"paymentMethod\": \"CASH\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = [\"operatorToken\", \"debtId\", \"paymentKey\", \"paymentId\"];",
+                  "if (required.some(key => !pm.environment.get(key))) {",
+                  "    console.warn(\"Faltan variables: \" + required.join(\", \"));",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Conflicto de clave\", function () { pm.expect(pm.response.json().code).to.eql(\"idempotency-key-conflict\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Sobrepago - 409",
           "request": {
             "method": "POST",
@@ -870,6 +1001,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": "{{baseUrl}}/api/payments",
@@ -919,6 +1054,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": "{{baseUrl}}/api/payments",
@@ -967,6 +1106,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": "{{baseUrl}}/api/payments",
@@ -1015,6 +1158,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": "{{baseUrl}}/api/payments",

@@ -85,3 +85,12 @@ explícito, agregar dueDate en formato YYYY-MM-DD a una copia del pedido de deud
 
 Referencia de scripts y omisión de peticiones:
 [Postman pm.execution](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-execution/).
+
+### Reintentos de cobro
+
+Cada ejecución de «Registrar cobro como operador» genera un UUID nuevo y lo
+guarda en `paymentKey`. Para simular un reintento usá «Reenviar el mismo cobro»
+con el mismo entorno. Debe responder 201 y conservar `paymentId`. La petición
+siguiente cambia el importe con esa clave y debe responder 409. Si se perdió la
+respuesta del alta, reutilizá la clave guardada y el mismo cuerpo aunque todavía
+no tengas el ID. Volver a ejecutar el alta genera una operación independiente.

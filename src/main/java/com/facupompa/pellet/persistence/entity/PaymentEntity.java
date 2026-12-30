@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "payments")
@@ -45,7 +46,12 @@ public class PaymentEntity {
     @Column(name = "cancelled_by", length = 100)
     private String cancelledBy;
 
-    public PaymentEntity(DebtEntity debt, BigDecimal amount, Instant registeredAt, PaymentMethod paymentMethod, String registeredBy) {
+    @Column(name = "idempotency_key", updatable = false)
+    private UUID idempotencyKey;
+
+    public PaymentEntity(DebtEntity debt, BigDecimal amount, Instant registeredAt, PaymentMethod paymentMethod,
+                         String registeredBy, UUID idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
         this.debt = debt;
         this.amount = amount;
         this.registeredAt = registeredAt;

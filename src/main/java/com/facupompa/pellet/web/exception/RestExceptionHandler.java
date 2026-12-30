@@ -77,11 +77,23 @@ public class RestExceptionHandler {
     ResponseEntity<ApiError> handleInvalidProductCode(InvalidProductCodeException exception) {
         return ResponseEntity.badRequest().body(new ApiError("invalid-product-code", exception.getMessage()));
     }
+    @ExceptionHandler(PaymentKeyConflictException.class)
+    ResponseEntity<ApiError> handlePaymentKeyConflict(PaymentKeyConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError("idempotency-key-conflict", exception.getMessage()));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiError> handleDataIntegrity(DataIntegrityViolationException exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException violation
-                    && "uq_products_code".equals(violation.getConstraintName())) {
+            if (!(cause instanceof ConstraintViolationException violation)) {
+                continue;
+            }
+            // Dos deudas distintas no comparten bloqueo y pueden competir por la misma clave.
+            if ("uq_payments_idempotency_key".equals(violation.getConstraintName())) {
+                return handlePaymentKeyConflict(new PaymentKeyConflictException());
+            }
+            if ("uq_products_code".equals(violation.getConstraintName())) {
                 return ResponseEntity.status(HttpStatus.CONFLICT)
                         .body(new ApiError("product-code-already-exists", "Ya existe un producto con ese código"));
             }
